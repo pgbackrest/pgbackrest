@@ -348,8 +348,7 @@ archivePushFile(
 
             MEM_CONTEXT_PRIOR_BEGIN()
             {
-                result.error = strNewFmt(
-                    CFGCMD_ARCHIVE_PUSH " command encountered error(s):\n%s", strZ(strLstJoin(errorList, "\n")));
+                result.error = strNewFmt(ARCHIVE_PUSH_ERROR_MSG, strZ(strLstJoin(errorList, "\n")));
             }
             MEM_CONTEXT_PRIOR_END();
         }
