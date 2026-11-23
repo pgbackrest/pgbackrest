@@ -451,35 +451,35 @@ typedef struct ArchivePushAsyncData
     CompressType compressType;                                      // Type of compression for WAL segments
     int compressLevel;                                              // Compression level for wal files
     ArchivePushCheckResult archiveInfo;                             // Archive info
-    WalSegmentFind **walFindList;                                   // Find WAL segments in each repo (indexed by repoIdx)
-    bool repoRemoved;                                               // Was a repo removed after the last job was scheduled?
+    bool repoRemoved;                                               // Was a repo removed since WAL files were last skipped?
     bool errorFound;                                                // Stop scheduling jobs when a job errored or no repos remain
 } ArchivePushAsyncData;
 
 // Is the WAL file already in all remaining repos?
 static bool
-archivePushAsyncExists(const ArchivePushAsyncData *const jobData, const String *const walFile)
+archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const walFindList, const String *const walFile)
 {
     FUNCTION_TEST_BEGIN();
-        FUNCTION_TEST_PARAM_P(VOID, jobData);
+        FUNCTION_TEST_PARAM(LIST, repoList);
+        FUNCTION_TEST_PARAM_P(VOID, walFindList);
         FUNCTION_TEST_PARAM(STRING, walFile);
     FUNCTION_TEST_END();
 
-    ASSERT(!lstEmpty(jobData->archiveInfo.repoList));
+    ASSERT(!lstEmpty(repoList));
 
     bool result = true;
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
-        for (unsigned int repoListIdx = 0; result && repoListIdx < lstSize(jobData->archiveInfo.repoList); repoListIdx++)
+        for (unsigned int repoListIdx = 0; result && repoListIdx < lstSize(repoList); repoListIdx++)
         {
-            const ArchivePushFileRepoData *const repoData = lstGet(jobData->archiveInfo.repoList, repoListIdx);
+            const ArchivePushFileRepoData *const repoData = lstGet(repoList, repoListIdx);
 
             TRY_BEGIN()
             {
                 // Find a WAL segment by prefix and any other file by name
                 if (walIsSegment(walFile))
-                    result = walSegmentFind(jobData->walFindList[repoData->repoIdx], walFile) != NULL;
+                    result = walSegmentFind(walFindList[repoListIdx], walFile) != NULL;
                 else
                 {
                     result = storageExistsP(
@@ -510,10 +510,22 @@ archivePushAsyncSkip(ArchivePushAsyncData *const jobData)
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
+        const List *const repoList = jobData->archiveInfo.repoList;
         const unsigned int skipIdx = jobData->walFileIdx;
 
+        // Create WAL segment find for each remaining repo
+        WalSegmentFind **const walFindList = memNewPtrArray(lstSize(repoList));
+
+        for (unsigned int repoListIdx = 0; repoListIdx < lstSize(repoList); repoListIdx++)
+        {
+            const ArchivePushFileRepoData *const repoData = lstGet(repoList, repoListIdx);
+
+            walFindList[repoListIdx] = walSegmentFindNew(storageRepoIdx(repoData->repoIdx), repoData->archiveId, false, 0);
+        }
+
+        // Skip to the first WAL file that is missing from a remaining repo
         while (jobData->walFileIdx < strLstSize(jobData->walFileList) &&
-               archivePushAsyncExists(jobData, strLstGet(jobData->walFileList, jobData->walFileIdx)))
+               archivePushAsyncExists(repoList, walFindList, strLstGet(jobData->walFileList, jobData->walFileIdx)))
         {
             jobData->walFileIdx++;
         }
@@ -562,16 +574,18 @@ archivePushAsyncCallback(void *const data, const unsigned int clientIdx)
         ArchivePushAsyncData *const jobData = data;
         const bool schedule = !jobData->errorFound && jobData->batchTotal < jobData->batchMax;
 
-        // Skip WAL files when a repo has errored
-        if (schedule && !strLstEmpty(jobData->archiveInfo.errorList))
+        // Skip WAL files once when a repo has been removed
+        if (schedule && jobData->repoRemoved)
+        {
             archivePushAsyncSkip(jobData);
+            jobData->repoRemoved = false;
+        }
 
         if (schedule && jobData->walFileIdx < strLstSize(jobData->walFileList))
         {
             const String *const walFile = strLstGet(jobData->walFileList, jobData->walFileIdx);
             jobData->walFileIdx++;
             jobData->batchTotal++;
-            jobData->repoRemoved = false;
 
             PackWrite *const param = protocolPackNew();
 
@@ -760,25 +774,14 @@ cmdArchivePushAsync(void)
             // Else continue processing
             else
             {
-                // Check archive info for each repo
+                // Check archive info for each repo. Repos that fail the check are not in the repo list.
                 jobData.archiveInfo = archivePushCheck(true);
-
-                // Create WAL segment find for each repo
-                jobData.walFindList = memNewPtrArray(cfgOptionGroupIdxTotal(cfgOptGrpRepo));
-
-                for (unsigned int repoListIdx = 0; repoListIdx < lstSize(jobData.archiveInfo.repoList); repoListIdx++)
-                {
-                    const ArchivePushFileRepoData *const repoData = lstGet(jobData.archiveInfo.repoList, repoListIdx);
-
-                    jobData.walFindList[repoData->repoIdx] = walSegmentFindNew(
-                        storageRepoIdx(repoData->repoIdx), repoData->archiveId, false, 0);
-                }
+                jobData.repoRemoved = !strLstEmpty(jobData.archiveInfo.errorList);
 
                 // Process a batch. Process another batch when a repo was removed after the last job in the batch was scheduled.
                 do
                 {
                     jobData.batchTotal = 0;
-                    jobData.repoRemoved = false;
 
                     // Create the parallel executor
                     ProtocolParallel *const parallelExec = protocolParallelNew(
