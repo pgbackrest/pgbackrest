@@ -1507,7 +1507,7 @@ testRun(void)
             "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
             "20181119-152900F={"
             "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
-            "\"backup-archive-start\":\"000000030000000000000006\",\"backup-archive-stop\":\"000000030000000000000006\","
+            "\"backup-archive-start\":\"000000020000000000000006\",\"backup-archive-stop\":\"000000020000000000000006\","
             "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
             "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
             "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"full\","
@@ -1573,10 +1573,9 @@ testRun(void)
         TEST_RESULT_LOG(
             "P00 DETAIL: [DRY-RUN] repo1: 9.4-1 archive retention on backup 20181119-152138F, start = 000000010000000000000002\n"
             "P00   INFO: [DRY-RUN] repo1: 9.4-1 no archive to remove\n"
-            "P00 DETAIL: [DRY-RUN] repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000030000000000000006\n"
+            "P00 DETAIL: [DRY-RUN] repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000020000000000000006\n"
             "P00   INFO: [DRY-RUN] repo1: 10-2 no archive to remove\n"
-            "P00   INFO: [DRY-RUN] repo1: 10-2 remove history file 00000002.history\n"
-            "P00   INFO: [DRY-RUN] repo1: 10-2 remove history file 00000003.history");
+            "P00   INFO: [DRY-RUN] repo1: 10-2 remove history file 00000002.history");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("expire history files - no dry run");
@@ -1590,17 +1589,14 @@ testRun(void)
 
         TEST_RESULT_BOOL(
             storageExistsP(storageRepo(), STRDEF(STORAGE_REPO_ARCHIVE "/10-2/00000002.history")), false, "history file removed");
-        TEST_RESULT_BOOL(
-            storageExistsP(storageRepo(), STRDEF(STORAGE_REPO_ARCHIVE "/10-2/00000003.history")), false,
-            "retention backup timeline history file removed");
+        TEST_STORAGE_EXISTS(storageRepo(), STORAGE_REPO_ARCHIVE "/10-2/00000003.history", .comment = "history file not removed");
         TEST_STORAGE_EXISTS(storageRepo(), STORAGE_REPO_ARCHIVE "/10-2/00000004.history", .comment = "history file not removed");
         TEST_RESULT_LOG(
             "P00 DETAIL: repo1: 9.4-1 archive retention on backup 20181119-152138F, start = 000000010000000000000002\n"
             "P00   INFO: repo1: 9.4-1 no archive to remove\n"
-            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000030000000000000006\n"
+            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000020000000000000006\n"
             "P00   INFO: repo1: 10-2 no archive to remove\n"
-            "P00   INFO: repo1: 10-2 remove history file 00000002.history\n"
-            "P00   INFO: repo1: 10-2 remove history file 00000003.history");
+            "P00   INFO: repo1: 10-2 remove history file 00000002.history");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("expire history files via backup command");
@@ -1608,28 +1604,31 @@ testRun(void)
         // Load Parameters
         argList = strLstDup(argListBase);
         hrnCfgArgRawZ(argList, cfgOptRepoRetentionFull, "2");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchive, "1");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchiveType, "incr");
         hrnCfgArgRawZ(argList, cfgOptPgPath, TEST_PATH "/pg");
         HRN_CFG_LOAD(cfgCmdBackup, argList);
 
-        // Restore the history files
+        // Restore the history file
         HRN_STORAGE_PUT_EMPTY(storageRepoWrite(), STORAGE_REPO_ARCHIVE "/10-2/00000002.history");
-        HRN_STORAGE_PUT_EMPTY(storageRepoWrite(), STORAGE_REPO_ARCHIVE "/10-2/00000003.history");
 
         TEST_RESULT_VOID(cmdExpire(), "expire history files via backup command");
 
         TEST_RESULT_BOOL(
             storageExistsP(storageRepo(), STRDEF(STORAGE_REPO_ARCHIVE "/10-2/00000002.history")), false, "history file removed");
-        TEST_RESULT_BOOL(
-            storageExistsP(storageRepo(), STRDEF(STORAGE_REPO_ARCHIVE "/10-2/00000003.history")), false,
-            "retention backup timeline history file removed");
+        TEST_STORAGE_EXISTS(
+            storageRepo(), STORAGE_REPO_ARCHIVE "/10-2/00000003.history",
+            .comment = "archive retention backup timeline history file not removed");
         TEST_STORAGE_EXISTS(storageRepo(), STORAGE_REPO_ARCHIVE "/10-2/00000004.history", .comment = "history file not removed");
         TEST_RESULT_LOG(
             "P00 DETAIL: repo1: 9.4-1 archive retention on backup 20181119-152138F, start = 000000010000000000000002\n"
             "P00   INFO: repo1: 9.4-1 no archive to remove\n"
-            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000030000000000000006\n"
-            "P00   INFO: repo1: 10-2 no archive to remove\n"
-            "P00   INFO: repo1: 10-2 remove history file 00000002.history\n"
-            "P00   INFO: repo1: 10-2 remove history file 00000003.history");
+            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000020000000000000006"
+            ", stop = 000000020000000000000006\n"
+            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F_20181119-152500I"
+            ", start = 000000030000000000000008\n"
+            "P00   INFO: repo1: 10-2 remove archive, start = 000000030000000000000006, stop = 000000030000000000000007\n"
+            "P00   INFO: repo1: 10-2 remove history file 00000002.history");
 
         harnessLogLevelReset();
 
