@@ -1110,7 +1110,7 @@ removed when a newer key was added at least EXPIRE_ARCHIVE_KEY_GRACE before the 
 than every key that encrypts a retained history file. History files in historyRemoveList are not retained. Keys are only removed
 when keyRemove is true.
 ***********************************************************************************************************************************/
-#define EXPIRE_ARCHIVE_KEY_GRACE                                    (7 * SEC_PER_DAY)
+#define EXPIRE_ARCHIVE_KEY_GRACE                                    (30 * SEC_PER_DAY)
 
 static void
 expireArchiveCipher(

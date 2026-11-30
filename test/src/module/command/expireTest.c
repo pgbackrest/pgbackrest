@@ -2879,13 +2879,13 @@ testRun(void)
                         infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC))),                    \
                 total, "archive key total")
 
-        // Key 3 was added more than a week before the oldest backup started and key 4 is current. Keys older than key 3 can be
+        // Key 3 was added more than 30 days before the oldest backup started and key 4 is current. Keys older than key 3 can be
         // removed when all retained WAL is newer than the oldest retained backup.
         const char *const archiveKeyList = zNewFmt(
             "\"0\":{\"digest\":\"sha1\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE "\"}"
-            ",\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1540000000}"
-            ",\"2\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1541000000}"
-            ",\"3\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1541500000}"
+            ",\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1530000000}"
+            ",\"2\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1535000000}"
+            ",\"3\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1539000000}"
             ",\"4\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":%" PRId64 "}",
             (int64_t)timeRotate);
 
