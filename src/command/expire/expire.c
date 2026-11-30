@@ -1112,9 +1112,6 @@ when keyRemove is true.
 ***********************************************************************************************************************************/
 #define EXPIRE_ARCHIVE_KEY_GRACE                                    (7 * SEC_PER_DAY)
 
-// Max difference between the clocks of the repository and PostgreSQL hosts
-#define EXPIRE_ARCHIVE_KEY_SKEW_MAX                                 SEC_PER_DAY
-
 static void
 expireArchiveCipher(
     const InfoBackup *const infoBackup, const bool keyRemove, const StringList *const historyRemoveList, const unsigned int repoIdx)
@@ -1154,17 +1151,6 @@ expireArchiveCipher(
 
                 if (keyId < keyIdMin)
                     keyIdMin = keyId;
-            }
-
-            // Keep every key when the oldest retained backup started more than a day after the current time
-            if (keyIdMin < keyIdLimit && infoBackupData(infoBackup, 0).backupTimestampStart > timeNow + EXPIRE_ARCHIVE_KEY_SKEW_MAX)
-            {
-                LOG_WARN_FMT(
-                    "%s: unable to remove archive keys: backup %s started more than a day after the current time\n"
-                    "HINT: are the system clocks on the repository and PostgreSQL hosts correct?",
-                    cfgOptionGroupName(cfgOptGrpRepo, repoIdx), strZ(infoBackupData(infoBackup, 0).backupLabel));
-
-                keyIdLimit = 0;
             }
 
             // Keep the oldest key that encrypts a retained history file and every newer key. WAL on the timeline of a history file
