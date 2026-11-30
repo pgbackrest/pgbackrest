@@ -344,19 +344,15 @@ hrnHostPgConf(HrnHost *const this)
         strCatZ(config, "log_rotation_size = 0\n");
         strCatZ(config, "log_error_verbosity = verbose\n");
 
-        // Force parallel mode on to make sure we are disabling it and there are no issues. This is important for testing that 9.6
-        // works since pg_stop_backup() is marked parallel safe and will error if run in a worker.
-        if (hrnHostPgVersion() >= PG_VERSION_96)
-        {
-            strCatZ(config, "\n");
+        // Force parallel mode on to make sure we are disabling it and there are no issues
+        strCatZ(config, "\n");
 
-            if (hrnHostPgVersion() >= PG_VERSION_16)
-                strCatZ(config, "debug_parallel_query = on\n");
-            else
-                strCatZ(config, "force_parallel_mode = on\n");
+        if (hrnHostPgVersion() >= PG_VERSION_16)
+            strCatZ(config, "debug_parallel_query = on\n");
+        else
+            strCatZ(config, "force_parallel_mode = on\n");
 
-            strCatZ(config, "max_parallel_workers_per_gather = 2\n");
-        }
+        strCatZ(config, "max_parallel_workers_per_gather = 2\n");
 
         // Write postgresql.conf
         storagePutP(
@@ -771,8 +767,8 @@ hrnHostConfig(HrnHost *const this)
                         this->pub.repo1Storage = storageGcsNew(
                             hrnHostRepo1Path(this), true, 0, NULL, STRDEF(HRN_HOST_GCS_BUCKET), storageGcsKeyTypeToken,
                             STRDEF(HRN_HOST_GCS_KEY), 4 * 1024 * 1024, NULL,
-                            strNewFmt("%s:%d", strZ(hrnHostIp(gcs)), HRN_HOST_GCS_PORT), ioTimeoutMs(), false, NULL, NULL, NULL, 2,
-                            8192);
+                            strNewFmt("%s:%d", strZ(hrnHostIp(gcs)), HRN_HOST_GCS_PORT), ioTimeoutMs(), false, NULL, NULL,
+                            NULL, NULL, 2, 8192);
                     }
                     MEM_CONTEXT_OBJ_END();
 
@@ -796,7 +792,7 @@ hrnHostConfig(HrnHost *const this)
                             hrnHostRepo1Path(this), true, 0, NULL, STRDEF(HRN_HOST_S3_BUCKET), STRDEF(HRN_HOST_S3_ENDPOINT),
                             STR(HRN_HOST_S3_REGION), STRDEF("s3"), storageS3KeyTypeShared, storageS3UriStyleHost,
                             STRDEF(HRN_HOST_S3_ACCESS_KEY), STRDEF(HRN_HOST_S3_ACCESS_SECRET_KEY), NULL, NULL, NULL, NULL, NULL,
-                            NULL, NULL, NULL, 5 * 1024 * 1024, NULL, hrnHostIp(s3), 443, ioTimeoutMs(), httpProtocolTypeHttps,
+                            NULL, NULL, NULL, NULL, 5 * 1024 * 1024, NULL, hrnHostIp(s3), 443, ioTimeoutMs(), httpProtocolTypeHttps,
                             false, NULL, NULL, NULL, 2, 8192);
                     }
                     MEM_CONTEXT_OBJ_END();
