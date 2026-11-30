@@ -150,6 +150,15 @@ testRun(void)
         TEST_RESULT_VOID(infoArchiveCipherRemove(info, STRDEF("9")), "remove key 9");
         TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(info)), 3, "key 9 removed");
 
+        // A rotation up to a day earlier than the current key is allowed and more than a day earlier is an error
+        TEST_RESULT_VOID(
+            infoArchiveCipherRotate(info, cipherSpecRotate, 1700086400 - INFO_ARCHIVE_CIPHER_SKEW_MAX), "rotate a day earlier");
+        TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(info)), "11", "key id after 10");
+        TEST_ERROR(
+            infoArchiveCipherRotate(info, cipherSpecRotate, 1700000000 - INFO_ARCHIVE_CIPHER_SKEW_MAX - 1), ClockError,
+            "unable to rotate archive key: the current time is more than a day earlier than the time key 11 was added\n"
+            "HINT: is the system clock correct?");
+
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("object free");
 

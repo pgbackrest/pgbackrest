@@ -2899,6 +2899,23 @@ testRun(void)
         TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive)), "4", "current key kept");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("error when the oldest backup started more than a day after the current time");
+
+        InfoBackup *const infoBackupFuture = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        infoBackupDataByLabel(infoBackupFuture, STRDEF("20181119-152850F"))->backupTimestampStart =
+            time(NULL) + INFO_ARCHIVE_CIPHER_SKEW_MAX + SEC_PER_DAY;
+        infoBackupFormatSet(infoBackupFuture, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupFuture, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        TEST_ERROR(cmdExpire(), CommandError, CFGCMD_EXPIRE " command encountered 1 error(s), check the log file for details");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove\n"
+            "P00  ERROR: [106]: repo2: unable to remove archive keys: backup 20181119-152850F started more than a day after the"
+            " current time\n"
+            "            HINT: are the system clocks on the repository and PostgreSQL hosts correct?");
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error on info files at different formats");
 
         // Upgrade interrupted after archive.info was saved at format 6 and before backup.info was saved at format 6

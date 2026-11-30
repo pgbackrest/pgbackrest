@@ -27,6 +27,11 @@ STRING_DECLARE(INFO_ARCHIVE_PATH_FILE_STR);
 STRING_DECLARE(INFO_ARCHIVE_PATH_FILE_COPY_STR);
 
 /***********************************************************************************************************************************
+Max difference between host clocks for the times of archive keys, one day in seconds
+***********************************************************************************************************************************/
+#define INFO_ARCHIVE_CIPHER_SKEW_MAX                                86400
+
+/***********************************************************************************************************************************
 Constructors
 ***********************************************************************************************************************************/
 FN_EXTERN InfoArchive *infoArchiveNew(
@@ -104,7 +109,8 @@ FN_EXTERN void infoArchiveCipherPriorClear(InfoArchive *this);
 Functions
 ***********************************************************************************************************************************/
 // Add a cipher key for WAL at the next key id, make it current, and record the time of the rotation. Key ids are sequential from
-// one and are never reused. Id zero is reserved for a key migrated from format 5.
+// one and are never reused. Id zero is reserved for a key migrated from format 5. Errors when the time of the rotation is more than
+// INFO_ARCHIVE_CIPHER_SKEW_MAX earlier than the time the current key was added.
 FN_EXTERN void infoArchiveCipherRotate(InfoArchive *this, const CipherSpec *cipherSpec, time_t rotateTime);
 
 // Remove a cipher key for WAL. The current key cannot be removed.

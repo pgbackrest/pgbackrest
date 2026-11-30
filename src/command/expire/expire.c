@@ -1117,10 +1117,21 @@ expireArchiveCipher(const InfoBackup *const infoBackup, const bool keyRemove, co
     MEM_CONTEXT_TEMP_BEGIN()
     {
         InfoArchive *const infoArchive = infoArchiveRepoIdx(repoIdx);
+        const time_t timeNow = time(NULL);
         bool save = false;
 
         if (keyRemove)
         {
+            // Error when the oldest retained backup started more than a day after the current time
+            if (infoBackupData(infoBackup, 0).backupTimestampStart > timeNow + INFO_ARCHIVE_CIPHER_SKEW_MAX)
+            {
+                THROW_FMT(
+                    ClockError,
+                    "unable to remove archive keys: backup %s started more than a day after the current time\n"
+                    "HINT: are the system clocks on the repository and PostgreSQL hosts correct?",
+                    strZ(infoBackupData(infoBackup, 0).backupLabel));
+            }
+
             const CipherSpecMap *const cipherSpecMap = infoArchiveCipherSpecMap(infoArchive);
             const time_t timeLimit = infoBackupData(infoBackup, 0).backupTimestampStart - EXPIRE_ARCHIVE_KEY_GRACE;
             unsigned int keyIdLimit = 0;
@@ -1196,8 +1207,6 @@ expireArchiveCipher(const InfoBackup *const infoBackup, const bool keyRemove, co
         // Rotate the archive key when it is older than the rotation period
         if (cfgOptionIdxTest(cfgOptRepoCipherRotate, repoIdx))
         {
-            const time_t timeNow = time(NULL);
-
             if (infoArchiveCipherRotateTime(infoArchive) <
                 timeNow - (time_t)(cfgOptionIdxUInt64(cfgOptRepoCipherRotate, repoIdx) / MSEC_PER_SEC))
             {
