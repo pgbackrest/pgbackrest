@@ -2840,31 +2840,105 @@ testRun(void)
         TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive)), "2", "new key is current");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("archive keys removed");
+        TEST_TITLE("archive keys kept");
+
+        // Archive info with the keys and the current key id given
+        #define TEST_ARCHIVE_INFO_KEY_PUT(keys, current)                                                                           \
+            HRN_INFO_PUT(                                                                                                          \
+                storageRepoIdxWrite(1), INFO_ARCHIVE_PATH_FILE,                                                                    \
+                zNewFmt(                                                                                                           \
+                    "[cipher]\n"                                                                                                   \
+                    "cipher-pass={%s}\n"                                                                                           \
+                    "cipher-pass-current=\"%s\"\n"                                                                                 \
+                    "\n"                                                                                                           \
+                    "[db]\n"                                                                                                       \
+                    "db-id=2\n"                                                                                                    \
+                    "db-system-id=6626363367545678089\n"                                                                           \
+                    "db-version=\"12\"\n"                                                                                          \
+                    "\n"                                                                                                           \
+                    "[db:history]\n"                                                                                               \
+                    "1={\"db-id\":6625592122879095702,\"db-version\":\"9.4\"}\n"                                                   \
+                    "2={\"db-id\":6626363367545678089,\"db-version\":\"12\"}",                                                     \
+                    keys, current),                                                                                                \
+                .format = REPOSITORY_FORMAT_6, .header = true, .cipherSpec = TEST_CIPHER_SPEC)
+
+        // Total archive keys in archive info
+        #define TEST_ARCHIVE_KEY_TOTAL(total)                                                                                      \
+            TEST_RESULT_UINT(                                                                                                      \
+                cipherSpecMapSize(                                                                                                 \
+                    infoArchiveCipherSpecMap(                                                                                      \
+                        infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC))),                    \
+                total, "archive key total")
 
         // Key 3 was added more than a week before the oldest backup started and key 4 is current. Keys older than key 3 can be
-        // removed.
-        HRN_INFO_PUT(
-            storageRepoIdxWrite(1), INFO_ARCHIVE_PATH_FILE,
-            zNewFmt(
-                "[cipher]\n"
-                "cipher-pass={\"0\":{\"digest\":\"sha1\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE "\"}"
-                ",\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1540000000}"
-                ",\"2\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1541000000}"
-                ",\"3\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1541500000}"
-                ",\"4\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":%" PRId64 "}}\n"
-                "cipher-pass-current=\"4\"\n"
-                "\n"
-                "[db]\n"
-                "db-id=2\n"
-                "db-system-id=6626363367545678089\n"
-                "db-version=\"12\"\n"
-                "\n"
-                "[db:history]\n"
-                "1={\"db-id\":6625592122879095702,\"db-version\":\"9.4\"}\n"
-                "2={\"db-id\":6626363367545678089,\"db-version\":\"12\"}",
-                (int64_t)timeRotate),
-            .format = REPOSITORY_FORMAT_6, .header = true, .cipherSpec = TEST_CIPHER_SPEC);
+        // removed when all retained WAL is newer than the oldest retained backup.
+        const char *const archiveKeyList = zNewFmt(
+            "\"0\":{\"digest\":\"sha1\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE "\"}"
+            ",\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1540000000}"
+            ",\"2\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1541000000}"
+            ",\"3\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1541500000}"
+            ",\"4\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":%" PRId64 "}",
+            (int64_t)timeRotate);
+
+        // Archive retention not set
+        TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
+
+        StringList *argListKeep = strLstDup(argListAvoidWarn);
+        hrnCfgArgRawZ(argListKeep, cfgOptRepo, "2");
+        hrnCfgArgKeyRawZ(argListKeep, cfgOptRepoPath, 2, TEST_PATH "/repo2");
+        hrnCfgArgKeyRawStrId(argListKeep, cfgOptRepoCipherType, 2, cipherTypeAes256Cbc);
+        HRN_CFG_LOAD(cfgCmdExpire, argListKeep);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00   WARN: option 'repo2-retention-full' is not set for 'repo2-retention-full-type=count', the repository may run out"
+            " of space\n"
+            "            HINT: to retain full backups indefinitely (without warning), set option 'repo2-retention-full' to the"
+            " maximum.\n"
+            "P00   INFO: option 'repo2-retention-archive' is not set - archive logs will not be expired");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        // Archive retention not met
+        argListKeep = strLstDup(argListRepo2);
+        hrnCfgArgKeyRawZ(argListKeep, cfgOptRepoRetentionArchive, 2, "2");
+        HRN_CFG_LOAD(cfgCmdExpire, argListKeep);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG("");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        // Archive expire before a segment
+        argListKeep = strLstDup(argListRepo2);
+        hrnCfgArgRawZ(argListKeep, cfgOptArchiveExpireBefore, "000000010000000000000002");
+        HRN_CFG_LOAD(cfgCmdExpire, argListKeep);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        // Retention backup without an archive start
+        InfoBackup *const infoBackupNoStart = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        infoBackupDataByLabel(infoBackupNoStart, STRDEF("20181119-152850F"))->backupArchiveStart = NULL;
+        infoBackupFormatSet(infoBackupNoStart, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupNoStart, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG("");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        infoBackupDataByLabel(infoBackupNoStart, STRDEF("20181119-152850F"))->backupArchiveStart =
+            STRDEF("000000010000000000000002");
+        infoBackupFormatSet(infoBackupNoStart, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupNoStart, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("archive keys removed");
+
+        TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
 
         // A retained history file is encrypted with key 1. Key 1 and every newer key are kept. A newer history file is encrypted
         // with the current key.
