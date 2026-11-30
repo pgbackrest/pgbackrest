@@ -85,7 +85,7 @@ cipher-pass={"1":{"digest":"sha256","key":"afg...","time":1700000000}, ...}
 
 ## Key Pruning at Expire
 
-- Archive: a key is removed when a newer key was added at least a week before the oldest retained backup started and no retained history file is encrypted with it. The current key is never removed.
+- Archive: a key is removed when a newer key was added at least a week before the oldest retained backup started and the key is older than every key that encrypts a retained history file. The current key is never removed.
 - The key id is only in the header of each WAL file, so finding the keys still in use by reading every retained file would be too expensive. Expire keeps WAL from the archive start of each retained backup onward, so all retained WAL was pushed after the oldest retained backup started. A push uses the key that was current when it loaded `archive.info` at the start of the push or async batch, so WAL pushed more than a push's duration after a newer key was added does not use an older key.
 - The week covers a push that stalls, e.g. a process that is stopped or on a suspended host and resumes later, and clock differences between hosts. It is fixed rather than an option. A longer grace only keeps a key longer than needed, which costs bytes in `archive.info`, while a shorter one can lose WAL.
 - Expire keeps the history files of the timelines at and after the timeline of the archive retention backup and all WAL on later timelines. A timeline that forked earlier and was archived to the same repo, e.g. by a restored test host that promoted, is newer than every retained backup and is kept indefinitely even though it was pushed long ago.
