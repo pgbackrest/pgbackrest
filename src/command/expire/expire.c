@@ -882,7 +882,8 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                             {
                                 const String *const historyFile = strLstGet(historyFilesList, historyFileIdx);
 
-                                // Expire history files at or before the timeline of the oldest retained WAL
+                                // Expire history files at or before the timeline of the oldest backup, or of the requested
+                                // segment when that is earlier
                                 if (strCmp(strSubN(historyFile, 0, 8), historyExpireTimeline) <= 0)
                                 {
                                     // Execute the real expiration and deletion only if the dry-run mode is disabled
