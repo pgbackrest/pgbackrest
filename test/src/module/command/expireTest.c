@@ -2883,8 +2883,29 @@ testRun(void)
             infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
         TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(infoArchive)), 4, "key 0 removed");
 
-        // Keys 1 and 2 are removed once no retained history file is encrypted with key 1
+        // History files without a readable key id keep every key
         HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000005.history", "PGBR");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000006.history", "PGBR006K\x01" "x");
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove\n"
+            "P00   WARN: repo2: unable to read archive key id from '" TEST_PATH "/repo2/archive/db/12-2/00000005.history': cipher"
+            " header missing\n"
+            "            HINT: archive keys are not removed while a history file cannot be read.\n"
+            "P00   WARN: repo2: unable to read archive key id from '" TEST_PATH "/repo2/archive/db/12-2/00000006.history': unable"
+            " to convert base 10 string 'x' to unsigned int\n"
+            "            HINT: archive keys are not removed while a history file cannot be read.");
+
+        TEST_ASSIGN(
+            infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
+        TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(infoArchive)), 4, "no keys removed");
+
+        // Keys 1 and 2 are removed once no retained history file is encrypted with key 1
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000005.history");
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000006.history");
 
         TEST_RESULT_VOID(cmdExpire(), "expire");
         TEST_RESULT_LOG(

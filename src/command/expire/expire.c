@@ -1161,23 +1161,40 @@ expireArchiveCipher(const InfoBackup *const infoBackup, const bool keyRemove, co
                 {
                     const String *const archivePath = strNewFmt(
                         STORAGE_REPO_ARCHIVE "/%s", strZ(strLstGet(archiveIdList, archiveIdx)));
-                    const StringList *const historyList = storageListP(
-                        storageRepoIdx(repoIdx), archivePath, .expression = WAL_TIMELINE_HISTORY_REGEXP_STR);
+                    const StringList *const historyList = strLstSort(
+                        storageListP(storageRepoIdx(repoIdx), archivePath, .expression = WAL_TIMELINE_HISTORY_REGEXP_STR),
+                        sortOrderAsc);
 
-                    // Read only as much of each file as the header requires
                     for (unsigned int historyIdx = 0; historyIdx < strLstSize(historyList); historyIdx++)
                     {
-                        const unsigned int keyId = cvtZToUInt(
-                            strZ(
-                                cipherBlockFormatKeyId(
-                                    storageGetP(
-                                        storageNewReadP(
-                                            storageRepoIdx(repoIdx),
-                                            strNewFmt("%s/%s", strZ(archivePath), strZ(strLstGet(historyList, historyIdx))),
-                                            .limit = VARUINT64(CIPHER_BLOCK_FORMAT_HEADER_SIZE_MAX))))));
+                        const String *const historyFile = strNewFmt(
+                            "%s/%s", strZ(archivePath), strZ(strLstGet(historyList, historyIdx)));
 
-                        if (keyId < keyIdLimit)
-                            keyIdLimit = keyId;
+                        // Read only as much of the file as the header requires. Keep every key when the key id cannot be read.
+                        TRY_BEGIN()
+                        {
+                            const unsigned int keyId = cvtZToUInt(
+                                strZ(
+                                    cipherBlockFormatKeyId(
+                                        storageGetP(
+                                            storageNewReadP(
+                                                storageRepoIdx(repoIdx), historyFile,
+                                                .limit = VARUINT64(CIPHER_BLOCK_FORMAT_HEADER_SIZE_MAX))))));
+
+                            if (keyId < keyIdLimit)
+                                keyIdLimit = keyId;
+                        }
+                        CATCH_ANY()
+                        {
+                            LOG_WARN_FMT(
+                                "%s: unable to read archive key id from '%s': %s\n"
+                                "HINT: archive keys are not removed while a history file cannot be read.",
+                                cfgOptionGroupName(cfgOptGrpRepo, repoIdx),
+                                strZ(storagePathP(storageRepoIdx(repoIdx), historyFile)), errorMessage());
+
+                            keyIdLimit = 0;
+                        }
+                        TRY_END();
                     }
                 }
             }
