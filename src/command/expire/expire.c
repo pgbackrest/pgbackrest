@@ -861,6 +861,10 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                                 };
 
                                 lstAdd(archiveRangeList, &archiveRange);
+
+                                // Timeline of the requested segment when it is earlier than the timeline of the oldest backup
+                                if (strCmp(strSubN(walExpireBefore, 0, 8), historyExpireTimeline) < 0)
+                                    historyExpireTimeline = strSubN(walExpireBefore, 0, 8);
                             }
 
                             // Expire WAL for this archive id according to the retention ranges computed above
@@ -878,7 +882,7 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                             {
                                 const String *const historyFile = strLstGet(historyFilesList, historyFileIdx);
 
-                                // Expire history files at or before the timeline of the oldest backup
+                                // Expire history files at or before the timeline of the oldest retained WAL
                                 if (strCmp(strSubN(historyFile, 0, 8), historyExpireTimeline) <= 0)
                                 {
                                     // Execute the real expiration and deletion only if the dry-run mode is disabled

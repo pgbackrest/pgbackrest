@@ -1630,6 +1630,32 @@ testRun(void)
             "P00   INFO: repo1: 10-2 remove archive, start = 000000030000000000000006, stop = 000000030000000000000007\n"
             "P00   INFO: repo1: 10-2 remove history file 00000002.history");
 
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("expire history files with archive-expire-before on an earlier timeline");
+
+        argList = strLstDup(argListBase);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionFull, "2");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchive, "1");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchiveType, "incr");
+        hrnCfgArgRawZ(argList, cfgOptArchiveExpireBefore, "000000010000000000000005");
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        // History file for the timeline after the requested segment
+        HRN_STORAGE_PUT_EMPTY(storageRepoWrite(), STORAGE_REPO_ARCHIVE "/10-2/00000002.history");
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_STORAGE_EXISTS(storageRepo(), STORAGE_REPO_ARCHIVE "/10-2/00000002.history", .comment = "history file not removed");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo1: 9.4-1 archive retention on backup 20181119-152138F, start = 000000010000000000000002\n"
+            "P00   INFO: repo1: 9.4-1 no archive to remove\n"
+            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F, start = 000000020000000000000006"
+            ", stop = 000000020000000000000006\n"
+            "P00 DETAIL: repo1: 10-2 archive retention on backup 20181119-152900F_20181119-152500I"
+            ", start = 000000030000000000000008\n"
+            "P00   INFO: repo1: 10-2 no archive to remove");
+
+        HRN_STORAGE_REMOVE(storageRepoWrite(), STORAGE_REPO_ARCHIVE "/10-2/00000002.history");
+
         harnessLogLevelReset();
 
         // -------------------------------------------------------------------------------------------------------------------------
