@@ -1112,6 +1112,9 @@ when keyRemove is true.
 ***********************************************************************************************************************************/
 #define EXPIRE_ARCHIVE_KEY_GRACE                                    (7 * SEC_PER_DAY)
 
+// Max difference between the clocks of the repository and PostgreSQL hosts
+#define EXPIRE_ARCHIVE_KEY_SKEW_MAX                                 SEC_PER_DAY
+
 static void
 expireArchiveCipher(
     const InfoBackup *const infoBackup, const bool keyRemove, const StringList *const historyRemoveList, const unsigned int repoIdx)
@@ -1135,16 +1138,6 @@ expireArchiveCipher(
 
         if (keyRemove)
         {
-            // Error when the oldest retained backup started more than a day after the current time
-            if (infoBackupData(infoBackup, 0).backupTimestampStart > timeNow + INFO_ARCHIVE_CIPHER_SKEW_MAX)
-            {
-                THROW_FMT(
-                    ClockError,
-                    "unable to remove archive keys: backup %s started more than a day after the current time\n"
-                    "HINT: are the system clocks on the repository and PostgreSQL hosts correct?",
-                    strZ(infoBackupData(infoBackup, 0).backupLabel));
-            }
-
             const CipherSpecMap *const cipherSpecMap = infoArchiveCipherSpecMap(infoArchive);
             const time_t timeLimit = infoBackupData(infoBackup, 0).backupTimestampStart - EXPIRE_ARCHIVE_KEY_GRACE;
             unsigned int keyIdLimit = 0;
@@ -1161,6 +1154,17 @@ expireArchiveCipher(
 
                 if (keyId < keyIdMin)
                     keyIdMin = keyId;
+            }
+
+            // Keep every key when the oldest retained backup started more than a day after the current time
+            if (keyIdMin < keyIdLimit && infoBackupData(infoBackup, 0).backupTimestampStart > timeNow + EXPIRE_ARCHIVE_KEY_SKEW_MAX)
+            {
+                LOG_WARN_FMT(
+                    "%s: unable to remove archive keys: backup %s started more than a day after the current time\n"
+                    "HINT: are the system clocks on the repository and PostgreSQL hosts correct?",
+                    cfgOptionGroupName(cfgOptGrpRepo, repoIdx), strZ(infoBackupData(infoBackup, 0).backupLabel));
+
+                keyIdLimit = 0;
             }
 
             // Keep the oldest key that encrypts a retained history file and every newer key. WAL on the timeline of a history file
@@ -1246,7 +1250,7 @@ expireArchiveCipher(
             {
                 infoArchiveCipherRotate(
                     infoArchive, cipherSpecGen(cfgOptionIdxStrId(cfgOptRepoCipherType, repoIdx), infoArchiveFormat(infoArchive)),
-                    timeNow);
+                    cipherRotateTime(infoBackup));
 
                 LOG_INFO_FMT(
                     "%s: rotate archive key to id %s", cfgOptionGroupName(cfgOptGrpRepo, repoIdx),

@@ -124,16 +124,6 @@ infoArchiveCipherRotate(InfoArchive *const this, const CipherSpec *const cipherS
     ASSERT(this != NULL);
     ASSERT(infoArchiveFormat(this) >= REPOSITORY_FORMAT_6);
 
-    // Error when the time of the rotation is more than a day earlier than the time the current key was added
-    if (rotateTime < infoArchiveCipherRotateTime(this) - INFO_ARCHIVE_CIPHER_SKEW_MAX)
-    {
-        THROW_FMT(
-            ClockError,
-            "unable to rotate archive key: the current time is more than a day earlier than the time key %s was added\n"
-            "HINT: is the system clock correct?",
-            strZ(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(this))));
-    }
-
     MEM_CONTEXT_TEMP_BEGIN()
     {
         // The next key id follows the current key id, or is the first key id when there is no current key
