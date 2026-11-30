@@ -739,7 +739,7 @@ testRun(void)
         InfoBackup *infoBackup = NULL;
         TEST_ASSIGN(infoBackup, infoBackupNewLoad(ioBufferReadNew(backupInfoContent), cipherSpecNewNone()), "get backup.info");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "archive retention not set");
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, strLstNew(), 0), "archive retention not set");
         TEST_RESULT_LOG(
             "P00   WARN: option 'repo1-retention-full' is not set for 'repo1-retention-full-type=count', the repository may run out"
             " of space\n"
@@ -747,7 +747,9 @@ testRun(void)
             " maximum.\n"
             "P00   INFO: option 'repo1-retention-archive' is not set - archive logs will not be expired");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, true, 0), "archive retention not set - retention-full-type=time");
+        TEST_RESULT_VOID(
+            removeExpiredArchive(infoBackup, true, strLstNew(), 0),
+            "archive retention not set - retention-full-type=time");
         TEST_RESULT_LOG("P00   INFO: repo1: time-based archive retention not met - archive logs will not be expired");
 
         // -------------------------------------------------------------------------------------------------------------------------
@@ -758,7 +760,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention set, retention type default, no current backups");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention set, retention type default, no current backups");
         TEST_RESULT_LOG(
             "P00   WARN: option 'repo1-retention-full' is not set for 'repo1-retention-full-type=count', the repository may run out"
             " of space\n"
@@ -858,7 +861,7 @@ testRun(void)
             "1={\"db-id\":6625592122879095702,\"db-version\":\"9.4\"}\n"
             "2={\"db-id\":6626363367545678089,\"db-version\":\"10\"}");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, true, 0), "no archive on disk");
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, true, strLstNew(), 0), "no archive on disk");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("retention-archive set - remove archives across timelines");
@@ -872,7 +875,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention type = full (default), repo1-retention-archive=3");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention type = full (default), repo1-retention-archive=3");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(2, 10, "0000000100000000"),
@@ -895,7 +899,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention type = full (default), repo1-retention-archive=2");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention type = full (default), repo1-retention-archive=2");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(2, 2, "0000000100000000"),
@@ -919,7 +924,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention type = full (default), repo1-retention-archive=1");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention type = full (default), repo1-retention-archive=1");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(2, 2, "0000000100000000"),
@@ -946,7 +952,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0),
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
             "full counts as differential and incremental associated with differential expires");
 
         String *result = strNewFmt(
@@ -979,7 +985,7 @@ testRun(void)
         // Regenerate archive
         archiveGenerate(storageRepoWrite(), STORAGE_REPO_ARCHIVE, 1, 10, "9.4-1", "0000000200000000");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "differential and full count as an incremental");
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, strLstNew(), 0), "differential and full count as an incremental");
 
         result = strNewFmt(
             "%s%s%s", archiveExpectList(2, 2, "0000000200000000"), archiveExpectList(4, 5, "0000000200000000"),
@@ -1467,7 +1473,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "backup selected for retention does not have archive-start so do nothing");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "backup selected for retention does not have archive-start so do nothing");
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(1, 5, "0000000100000000"),
             .comment = "nothing removed from 9.4-1/0000000100000000");
@@ -1482,7 +1489,8 @@ testRun(void)
         harnessLogLevelSet(logLevelDetail);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "backup earlier than selected for retention does not have archive-start");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "backup earlier than selected for retention does not have archive-start");
         TEST_RESULT_LOG(
             "P00 DETAIL: repo1: 9.4-1 archive retention on backup 20181119-152138F, start = 000000010000000000000002"
             ", stop = 000000010000000000000002\n"
@@ -1824,7 +1832,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0),
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
             "archive-expire-before triggers expiration though repo1-retention-archive is not satisfied by any backup");
 
         TEST_RESULT_BOOL(
@@ -1880,7 +1888,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive-expire-before before backup start caps removal at the segment");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive-expire-before before backup start caps removal at the segment");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(3, 10, "0000000100000000"),
@@ -1901,7 +1910,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0),
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
             "archive-expire-before at/after backup start cannot remove WAL the backup requires");
 
         TEST_STORAGE_LIST(
@@ -2992,6 +3001,42 @@ testRun(void)
             infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
         TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(infoArchive)), 2, "keys 1 and 2 removed");
         TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive)), "4", "current key kept");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("archive keys removed in dry-run mode skip history files that would be removed");
+
+        // The retention backup is on timeline 3 and the history file of timeline 2 is encrypted with key 1
+        InfoBackup *const infoBackupTimeline = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        infoBackupDataByLabel(infoBackupTimeline, STRDEF("20181119-152850F"))->backupArchiveStart =
+            STRDEF("000000030000000000000002");
+        infoBackupFormatSet(infoBackupTimeline, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupTimeline, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", "PGBR006K\x01" "1");
+
+        HRN_CFG_LOAD(cfgCmdExpire, argListDryRun);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: [DRY-RUN] repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000030000000000000002\n"
+            "P00 DETAIL: [DRY-RUN] repo2: 12-2 remove archive path 0000000100000000\n"
+            "P00   INFO: [DRY-RUN] repo2: 12-2 remove archive, start = 0000000100000000, stop = 0000000100000000\n"
+            "P00   INFO: [DRY-RUN] repo2: 12-2 remove history file 00000002.history\n"
+            "P00   INFO: [DRY-RUN] repo2: remove archive key id 0\n"
+            "P00   INFO: [DRY-RUN] repo2: remove archive key id 1\n"
+            "P00   INFO: [DRY-RUN] repo2: remove archive key id 2");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+        TEST_STORAGE_EXISTS(
+            storageRepoIdx(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", .comment = "history file not removed");
+
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        infoBackupDataByLabel(infoBackupTimeline, STRDEF("20181119-152850F"))->backupArchiveStart =
+            STRDEF("000000010000000000000002");
+        infoBackupFormatSet(infoBackupTimeline, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupTimeline, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error when the oldest backup started more than a day after the current time");
