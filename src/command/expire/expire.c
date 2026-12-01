@@ -806,6 +806,7 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                             // important to preserve archive that is required to make the older backups consistent even though they
                             // cannot be played any further forward with PITR.
                             const String *archiveExpireMax = NULL;
+                            const String *historyExpireTimeline = NULL;
                             List *const archiveRangeList = lstNewP(sizeof(ArchiveRange));
 
                             // From the full list of backups, loop through those associated with this archiveId
@@ -839,6 +840,10 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
 
                                     // Add the archive range to the list
                                     lstAdd(archiveRangeList, &archiveRange);
+
+                                    // Timeline of the oldest backup with an archive start
+                                    if (historyExpireTimeline == NULL)
+                                        historyExpireTimeline = strSubN(archiveRange.start, 0, 8);
                                 }
                             }
 
@@ -856,15 +861,16 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                                 };
 
                                 lstAdd(archiveRangeList, &archiveRange);
+
+                                // Timeline of the requested segment when it is earlier than the timeline of the oldest backup
+                                if (strCmp(strSubN(walExpireBefore, 0, 8), historyExpireTimeline) < 0)
+                                    historyExpireTimeline = strSubN(walExpireBefore, 0, 8);
                             }
 
                             // Expire WAL for this archive id according to the retention ranges computed above
                             expireArchiveId(archiveId, archiveRangeList, archiveExpireMax, repoIdx);
 
-                            // Look for history files to expire based on the timeline of backupArchiveStart
-                            const String *const backupArchiveStartTimeline = strSubN(
-                                archiveRetentionBackup.backupArchiveStart, 0, 8);
-
+                            // Look for history files to expire
                             const StringList *const historyFilesList =
                                 strLstSort(
                                     storageListP(
@@ -876,8 +882,9 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                             {
                                 const String *const historyFile = strLstGet(historyFilesList, historyFileIdx);
 
-                                // Expire history files older than the oldest retained timeline
-                                if (strCmp(strSubN(historyFile, 0, 8), backupArchiveStartTimeline) < 0)
+                                // Expire history files at or before the timeline of the oldest backup, or of the requested
+                                // segment when that is earlier
+                                if (strCmp(strSubN(historyFile, 0, 8), historyExpireTimeline) <= 0)
                                 {
                                     // Execute the real expiration and deletion only if the dry-run mode is disabled
                                     if (!cfgOptionValid(cfgOptDryRun) || !cfgOptionBool(cfgOptDryRun))
