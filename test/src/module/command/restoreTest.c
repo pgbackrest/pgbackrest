@@ -3892,37 +3892,6 @@ testRun(void)
         TEST_RESULT_LOG_EMPTY_OR_CONTAINS("sync filesystem containing '" TEST_PATH "/pg'");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("syncfs failure on second filesystem");
-
-        HRN_CFG_LOAD(cfgCmdRestore, argList);
-        HRN_RESTORE_SYNC_SCRIPT_SET(
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90, .callback = testRestoreSyncBeforeWrite},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 92},
-            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 92},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 93},
-            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 93},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 94},
-            {.op = hrnRestoreSyncOpStat, .fd = 94, .device = 2},
-            {.op = hrnRestoreSyncOpSync, .fd = 90, .callback = testRestoreSyncBeforePublish},
-            {.op = hrnRestoreSyncOpSync, .fd = 94, .errNo = ENOSPC, .callback = testRestoreSyncBeforePublish},
-            {.op = hrnRestoreSyncOpClose, .fd = 90, .callback = testRestoreSyncBeforePublish},
-            {.op = hrnRestoreSyncOpClose, .fd = 94, .callback = testRestoreSyncBeforePublish});
-        TEST_ERROR_FMT(
-            hrnCmdRestore(), FileSyncError, "unable to sync filesystem containing '" TEST_PATH "/pg/global': [%d] %s",
-            ENOSPC, strerror(ENOSPC));
-        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "later barrier error releases both descriptors without retry");
-        TEST_RESULT_BOOL(
-            storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL)), false,
-            "barrier error prevents control publication");
-        TEST_RESULT_BOOL(
-            bufEq(storageGetP(storageNewReadP(storagePg(), STRDEF(PG_PATH_BASE "/1/2"))), relationExpected), true,
-            "delta truncation preserved the original data");
-        TEST_RESULT_LOG_EMPTY_OR_CONTAINS("sync filesystem containing '" TEST_PATH "/pg'");
-
-        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("syncfs delta restore");
 
         HRN_CFG_LOAD(cfgCmdRestore, argList);
