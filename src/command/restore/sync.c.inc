@@ -26,7 +26,7 @@ typedef struct RestoreSync
 } RestoreSync;
 
 /***********************************************************************************************************************************
-Close descriptors that are still open without syncing them. Close errors are ignored.
+Close the descriptors without syncing them. Close errors are ignored.
 ***********************************************************************************************************************************/
 static void
 restoreSyncFreeResource(void *const data)
@@ -41,12 +41,7 @@ restoreSyncFreeResource(void *const data)
         (void)close(this->pendingFd);
 
     for (unsigned int fileSystemIdx = 0; fileSystemIdx < lstSize(this->fileSystemList); fileSystemIdx++)
-    {
-        const RestoreSyncFileSystem *const fileSystem = lstGet(this->fileSystemList, fileSystemIdx);
-
-        if (fileSystem->fd != -1)
-            (void)close(fileSystem->fd);
-    }
+        (void)close(((RestoreSyncFileSystem *)lstGet(this->fileSystemList, fileSystemIdx))->fd);
 
     FUNCTION_TEST_RETURN_VOID();
 }
@@ -141,8 +136,7 @@ restoreSyncNew(const Manifest *const manifest)
 }
 
 /***********************************************************************************************************************************
-Sync each filesystem. The descriptors are closed after every filesystem is synced. On error restoreSyncFreeResource() closes the
-descriptors that are still open.
+Sync each filesystem
 ***********************************************************************************************************************************/
 static void
 restoreFileSystemSync(RestoreSync *const this)
@@ -160,14 +154,6 @@ restoreFileSystemSync(RestoreSync *const this)
         LOG_DETAIL_FMT("sync filesystem containing '%s'", strZ(fileSystem->path));
         THROW_ON_SYS_ERROR_FMT(
             syncfs(fileSystem->fd) == -1, FileSyncError, "unable to sync filesystem containing '%s'", strZ(fileSystem->path));
-    }
-
-    for (unsigned int fileSystemIdx = 0; fileSystemIdx < lstSize(this->fileSystemList); fileSystemIdx++)
-    {
-        RestoreSyncFileSystem *const fileSystem = lstGet(this->fileSystemList, fileSystemIdx);
-        const int fd = fileSystem->fd;
-        fileSystem->fd = -1;
-        THROW_ON_SYS_ERROR_FMT(close(fd) == -1, FileCloseError, "unable to close path '%s'", strZ(fileSystem->path));
     }
 
     FUNCTION_LOG_RETURN_VOID();

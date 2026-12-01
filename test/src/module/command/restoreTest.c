@@ -2373,22 +2373,6 @@ testRun(void)
         TEST_RESULT_VOID(objFree(sync), "free sync");
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
 
-        // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("close failure");
-
-        HRN_RESTORE_SYNC_SCRIPT_SET(
-            {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
-            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
-            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 2},
-            {.op = hrnRestoreSyncOpSync, .fd = 90},
-            {.op = hrnRestoreSyncOpSync, .fd = 91},
-            {.op = hrnRestoreSyncOpClose, .fd = 90, .errNo = EIO},
-            {.op = hrnRestoreSyncOpClose, .fd = 91});
-        TEST_ASSIGN(sync, restoreSyncNew(manifest), "open two filesystems");
-        TEST_ERROR_FMT(restoreFileSystemSync(sync), FileCloseError, "unable to close path '/pg': [%d] %s", EIO, strerror(EIO));
-        TEST_RESULT_VOID(objFree(sync), "free sync");
-        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
         hrnRestoreSyncScriptClear();
 #endif
     }

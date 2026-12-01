@@ -257,7 +257,10 @@ cmdRestore(void)
         // Sync paths in the data directory
 #ifdef HAVE_SYNCFS
         if (jobData.syncFileSystem)
+        {
             restoreFileSystemSync(sync);
+            objFree(sync);
+        }
         else
 #endif
         restorePathSync(jobData.manifest);
