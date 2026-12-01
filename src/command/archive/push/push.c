@@ -18,6 +18,7 @@ Archive Push Command
 #include "common/debug.h"
 #include "common/log.h"
 #include "common/memContext.h"
+#include "common/regExp.h"
 #include "common/wait.h"
 #include "config/config.h"
 #include "config/exec.h"
@@ -106,11 +107,9 @@ archivePushReadyList(const String *const walPath)
     MEM_CONTEXT_TEMP_BEGIN()
     {
         // Read the ready files from the archive_status directory
-        const StringList *const readyListRaw = strLstSort(
-            storageListP(
-                storagePg(), strNewFmt("%s/" PG_PATH_ARCHIVE_STATUS, strZ(walPath)),
-                .expression = STRDEF("\\" STATUS_EXT_READY "$"), .errorOnMissing = true),
-            sortOrderAsc);
+        const StringList *const readyListRaw = storageListP(
+            storagePg(), strNewFmt("%s/" PG_PATH_ARCHIVE_STATUS, strZ(walPath)), .expression = STRDEF("\\" STATUS_EXT_READY "$"),
+            .errorOnMissing = true);
 
         for (unsigned int readyIdx = 0; readyIdx < strLstSize(readyListRaw); readyIdx++)
         {
@@ -120,7 +119,8 @@ archivePushReadyList(const String *const walPath)
     }
     MEM_CONTEXT_TEMP_END();
 
-    FUNCTION_LOG_RETURN(STRING_LIST, result);
+    // Sort without the extension
+    FUNCTION_LOG_RETURN(STRING_LIST, strLstSort(result, sortOrderAsc));
 }
 
 /***********************************************************************************************************************************
@@ -147,9 +147,7 @@ archivePushProcessList(const String *const walPath)
         // Read the status files from the spool directory, then remove any files that do not end in ok and create a list of the
         // ok files for further processing. The spool out path is created by the foreground process before the async process is
         // forked.
-        const StringList *const statusList = strLstSort(
-            storageListP(storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT_STR, .errorOnMissing = true), sortOrderAsc);
-
+        const StringList *const statusList = storageListP(storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT_STR, .errorOnMissing = true);
         StringList *const okList = strLstNew();
 
         for (unsigned int statusIdx = 0; statusIdx < strLstSize(statusList); statusIdx++)
@@ -165,6 +163,9 @@ archivePushProcessList(const String *const walPath)
             }
         }
 
+        // Sort without the extension
+        strLstSort(okList, sortOrderAsc);
+
         // Read the ready files from the archive_status directory
         const StringList *const readyList = archivePushReadyList(walPath);
 
@@ -179,8 +180,26 @@ archivePushProcessList(const String *const walPath)
                 .errorOnMissing = true);
         }
 
-        // Return all ready files that are not in the ok list
-        result = strLstMove(strLstMergeAnti(readyList, okList), memContextPrior());
+        // Return all ready files that are not in the ok list in the order PostgreSQL archives them: timeline history files first,
+        // then all other files by name
+        StringList *const processList = strLstMergeAnti(readyList, okList);
+        RegExp *const historyExp = regExpNew(WAL_TIMELINE_HISTORY_REGEXP_STR);
+        unsigned int historyTotal = 0;
+
+        for (unsigned int processIdx = 0; processIdx < strLstSize(processList); processIdx++)
+        {
+            const String *const walFile = strLstGet(processList, processIdx);
+
+            // Move the history file after the history files already found
+            if (regExpMatch(historyExp, walFile))
+            {
+                strLstInsert(processList, historyTotal, walFile);
+                strLstRemoveIdx(processList, processIdx + 1);
+                historyTotal++;
+            }
+        }
+
+        result = strLstMove(processList, memContextPrior());
     }
     MEM_CONTEXT_TEMP_END();
 
@@ -500,7 +519,7 @@ archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const 
     FUNCTION_TEST_RETURN(BOOL, result);
 }
 
-// Skip WAL files that are already in all remaining repos and write a global error to cover them
+// Skip WAL files that are already in all remaining repos
 static void
 archivePushAsyncSkip(ArchivePushAsyncData *const jobData)
 {
@@ -544,7 +563,10 @@ archivePushAsyncSkip(ArchivePushAsyncData *const jobData)
                 skipTotal == 1 ? "" : zNewFmt("...%s", strZ(strLstGet(jobData->walFileList, jobData->walFileIdx - 1))), errorCode,
                 strZ(errorMessage));
 
-            archiveAsyncStatusErrorWrite(archiveModePush, NULL, errorCode, errorMessage);
+            // Write the global error when no job has been scheduled. Otherwise an earlier WAL file has an error from the job that
+            // removed the repo.
+            if (skipIdx == 0)
+                archiveAsyncStatusErrorWrite(archiveModePush, NULL, errorCode, errorMessage);
         }
     }
     MEM_CONTEXT_TEMP_END();

@@ -51,16 +51,23 @@ testRun(void)
         HRN_STORAGE_PUT_EMPTY(storagePgWrite(), "pg_wal/archive_status/000000010000000100000003.ready");
         HRN_STORAGE_PUT_EMPTY(storagePgWrite(), "pg_wal/archive_status/000000010000000100000005.ready");
         HRN_STORAGE_PUT_EMPTY(storagePgWrite(), "pg_wal/archive_status/000000010000000100000006.ready");
+        HRN_STORAGE_PUT_EMPTY(storagePgWrite(), "pg_wal/archive_status/000000010000000100000003.00000028.backup.ready");
+        HRN_STORAGE_PUT_EMPTY(storagePgWrite(), "pg_wal/archive_status/00000002.history.ready");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("ready list");
 
         TEST_RESULT_STRLST_Z(
             archivePushProcessList(STRDEF(TEST_PATH "/db/pg_wal")),
-            "000000010000000100000002\n000000010000000100000005\n000000010000000100000006\n", "ready list");
+            "00000002.history\n000000010000000100000002\n000000010000000100000003.00000028.backup\n000000010000000100000005\n"
+            "000000010000000100000006\n",
+            "ready list");
 
         TEST_STORAGE_LIST(
             storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT, "000000010000000100000003.ok\n", .comment = "remaining status list");
+
+        HRN_STORAGE_REMOVE(storagePgWrite(), "pg_wal/archive_status/000000010000000100000003.00000028.backup.ready");
+        HRN_STORAGE_REMOVE(storagePgWrite(), "pg_wal/archive_status/00000002.history.ready");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("WAL drop");
@@ -1308,7 +1315,7 @@ testRun(void)
         HRN_STORAGE_MODE(storageTest, "repo/archive/test/18-1/0000000100000001");
         HRN_STORAGE_MODE(storageTest, "repo3/archive/test/18-1/0000000100000001");
 
-        // Add a backup history file. It is first in the ready list.
+        // Add a backup history file. It is after WAL 4 in the ready list.
         HRN_STORAGE_PUT_Z(storagePgWrite(), "pg_wal/000000010000000100000004.00000028.backup", "BACKUP");
         HRN_STORAGE_PUT_EMPTY(
             storagePgWrite(), "pg_wal/archive_status/000000010000000100000004.00000028.backup.ready");
@@ -1328,26 +1335,26 @@ testRun(void)
 
         TEST_RESULT_VOID(cmdArchivePushAsync(), "push first batch");
         TEST_RESULT_LOG(
-            "P00   INFO: push 1 WAL file(s) to archive: 000000010000000100000004.00000028.backup\n"
-            "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
+            "P00   INFO: push 1 WAL file(s) to archive: 000000010000000100000004\n"
+            "P01   WARN: could not push WAL file '000000010000000100000004' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
             "            repo1: [ArchiveMismatchError] PostgreSQL version 18, system-id " HRN_PG_SYSTEMID_18_Z " do not match repo1"
             " stanza version 18, system-id 5555555555555555555\n"
             "            HINT: are you archiving to the correct stanza?");
 
         TEST_STORAGE_LIST(
-            storageTest, "repo3/archive/test/18-1/0000000100000001", "000000010000000100000004.00000028.backup\n",
+            storageTest, "repo3/archive/test/18-1/0000000100000001", zNewFmt("000000010000000100000004-%s\n", walBufferBatchSha1),
             .expression = "^00000001000000010000000[4-9]", .comment = "check repo3 WAL files");
 
         TEST_RESULT_VOID(cmdArchivePushAsync(), "push second batch");
         TEST_RESULT_LOG(
-            "P00   INFO: push 1 WAL file(s) to archive: 000000010000000100000004.00000028.backup\n"
+            "P00   INFO: push 1 WAL file(s) to archive: 000000010000000100000004\n"
             "P00   WARN: skipped 1 WAL file(s) already in all remaining repos (will be retried): "
-            "000000010000000100000004.00000028.backup: [104] archive-push command encountered error(s):\n"
+            "000000010000000100000004: [104] archive-push command encountered error(s):\n"
             "            repo1: [ArchiveMismatchError] PostgreSQL version 18, system-id " HRN_PG_SYSTEMID_18_Z " do not match repo1"
             " stanza version 18, system-id 5555555555555555555\n"
             "            HINT: are you archiving to the correct stanza?\n"
-            "P01   WARN: could not push WAL file '000000010000000100000004' to the archive (will be retried): "
+            "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
             "            repo1: [ArchiveMismatchError] PostgreSQL version 18, system-id " HRN_PG_SYSTEMID_18_Z " do not match repo1"
             " stanza version 18, system-id 5555555555555555555\n"
@@ -1371,7 +1378,7 @@ testRun(void)
 
         TEST_STORAGE_LIST(
             storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT,
-            "000000010000000100000004.error\n"
+            "000000010000000100000004.00000028.backup.error\n"
             "global.error\n",
             .comment = "check status files");
 
@@ -1394,21 +1401,21 @@ testRun(void)
 
         TEST_RESULT_VOID(cmdArchivePushAsync(), "push WAL segments");
         TEST_RESULT_LOG_FMT(
-            "P00   INFO: push 2 WAL file(s) to archive: 000000010000000100000004.00000028.backup...000000010000000100000004\n"
-            "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
-            "[104] archive-push command encountered error(s):\n"
-            "            repo1: [FileOpenError] unable to open file '" TEST_PATH
-            "/repo/archive/test/18-1/0000000100000001/000000010000000100000004.00000028.backup' for write: [13] Permission denied\n"
+            "P00   INFO: push 2 WAL file(s) to archive: 000000010000000100000004...000000010000000100000004.00000028.backup\n"
             "P01   WARN: could not push WAL file '000000010000000100000004' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
             "            repo1: [FileOpenError] unable to open file '" TEST_PATH
             "/repo/archive/test/18-1/0000000100000001/000000010000000100000004-%s' for write: [13] Permission denied\n"
+            "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
+            "[104] archive-push command encountered error(s):\n"
+            "            repo1: [FileOpenError] unable to open file '" TEST_PATH
+            "/repo/archive/test/18-1/0000000100000001/000000010000000100000004.00000028.backup' for write: [13] Permission denied\n"
             "P01   WARN: could not push WAL file '000000010000000100000005' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
-            "            repo1: skipped after error pushing WAL file '000000010000000100000004.00000028.backup'\n"
+            "            repo1: skipped after error pushing WAL file '000000010000000100000004'\n"
             "P01   WARN: could not push WAL file '000000010000000100000006' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
-            "            repo1: skipped after error pushing WAL file '000000010000000100000004.00000028.backup'",
+            "            repo1: skipped after error pushing WAL file '000000010000000100000004'",
             walBufferBatchSha1);
 
         TEST_STORAGE_LIST(
@@ -1449,38 +1456,38 @@ testRun(void)
 
         TEST_RESULT_VOID(cmdArchivePushAsync(), "push WAL segments");
         TEST_RESULT_LOG_FMT(
-            "P00   INFO: push 7 WAL file(s) to archive: 000000010000000100000004.00000028.backup...000000010000000100000009\n"
-            "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
-            "[104] archive-push command encountered error(s):\n"
-            "            repo1: [FileOpenError] unable to open file '" TEST_PATH
-            "/repo/archive/test/18-1/0000000100000001/000000010000000100000004.00000028.backup' for write: [13] Permission denied\n"
-            "P00   WARN: skipped 2 WAL file(s) already in all remaining repos (will be retried): "
-            "000000010000000100000005...000000010000000100000006: [104] archive-push command encountered error(s):\n"
-            "            repo1: skipped after error pushing WAL file '000000010000000100000004.00000028.backup'\n"
+            "P00   INFO: push 7 WAL file(s) to archive: 000000010000000100000004...000000010000000100000009\n"
             "P01   WARN: could not push WAL file '000000010000000100000004' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
             "            repo1: [FileOpenError] unable to open file '" TEST_PATH
             "/repo/archive/test/18-1/0000000100000001/000000010000000100000004-%s' for write: [13] Permission denied\n"
+            "P00   WARN: skipped 2 WAL file(s) already in all remaining repos (will be retried): "
+            "000000010000000100000005...000000010000000100000006: [104] archive-push command encountered error(s):\n"
+            "            repo1: skipped after error pushing WAL file '000000010000000100000004'\n"
+            "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
+            "[104] archive-push command encountered error(s):\n"
+            "            repo1: [FileOpenError] unable to open file '" TEST_PATH
+            "/repo/archive/test/18-1/0000000100000001/000000010000000100000004.00000028.backup' for write: [13] Permission denied\n"
             "P01   WARN: could not push WAL file '000000010000000100000007' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
-            "            repo1: skipped after error pushing WAL file '000000010000000100000004.00000028.backup'\n"
+            "            repo1: skipped after error pushing WAL file '000000010000000100000004'\n"
             "            repo3: [ArchiveDuplicateError] duplicates found in archive for WAL segment 000000010000000100000007:"
             " 000000010000000100000007-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,"
             " 000000010000000100000007-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
             "            HINT: are multiple primaries archiving to this stanza?\n"
             "P01   WARN: could not push WAL file '000000010000000100000008' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
-            "            repo1: skipped after error pushing WAL file '000000010000000100000004.00000028.backup'\n"
+            "            repo1: skipped after error pushing WAL file '000000010000000100000004'\n"
             "P00   WARN: stopped archive-push after an error, remaining WAL will be processed on the next run",
             walBufferBatchSha1);
 
+        // No global error is written for WAL files skipped after a job was scheduled
         TEST_STORAGE_LIST(
             storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT,
             "000000010000000100000004.00000028.backup.error\n"
             "000000010000000100000004.error\n"
             "000000010000000100000007.error\n"
-            "000000010000000100000008.error\n"
-            "global.error\n",
+            "000000010000000100000008.error\n",
             .comment = "check status files");
 
         // -------------------------------------------------------------------------------------------------------------------------
