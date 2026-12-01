@@ -6,6 +6,23 @@
 
         <release-bug-list>
             <release-item>
+                <github-issue id="2926"/>
+                <github-pull-request id="2927"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="jorge.b"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-ideator id="jorge.b"/>
+                </release-item-contributor-list>
+
+                <p>Fix async <cmd>archive-push</cmd> not pushing to healthy repositories after a repository error.</p>
+
+                <p>Since v2.59.0 the async process stopped after any error, including an error on only one of several repositories. Each run started again at the WAL that failed so the healthy repositories received no more WAL until the failed repository recovered. A repository that errors is now skipped for the rest of the run and WAL is pushed to the remaining repositories. WAL already in all remaining repositories is skipped and does not count against <setting>archive-push-batch-size</setting>. <postgres/> still receives the error and keeps the WAL in <path>pg_wal</path> until it has been pushed to all repositories.</p>
+            </release-item>
+
+            <release-item>
                 <github-issue id="705"/>
                 <github-issue id="2893"/>
                 <github-pull-request id="2906"/>

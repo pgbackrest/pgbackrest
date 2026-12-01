@@ -10,6 +10,11 @@ Archive Push File
 #include "storage/storage.h"
 
 /***********************************************************************************************************************************
+Constants for log messages that are used multiple times to keep them consistent
+***********************************************************************************************************************************/
+#define ARCHIVE_PUSH_ERROR_MSG                                      CFGCMD_ARCHIVE_PUSH " command encountered error(s):\n%s"
+
+/***********************************************************************************************************************************
 Structure to hold information for each repository the archive file will be pushed to. An array of these must be passed to
 archivePushFile() with size equal to cfgOptionGroupIdxTotal(cfgOptGrpRepo).
 ***********************************************************************************************************************************/
@@ -25,9 +30,17 @@ typedef struct ArchivePushFileRepoData
 /***********************************************************************************************************************************
 Functions
 ***********************************************************************************************************************************/
+typedef struct ArchivePushFileRepoError
+{
+    unsigned int repoIdx;                                           // Repo index
+    const String *message;                                          // Error message
+} ArchivePushFileRepoError;
+
 typedef struct ArchivePushFileResult
 {
     StringList *warnList;                                           // Warnings from a successful operation
+    String *error;                                                  // Prior errors and repo errors, NULL when there are none
+    List *repoErrorList;                                            // Errors from repos that failed (ArchivePushFileRepoError)
 } ArchivePushFileResult;
 
 // Copy a file from the source to the archive

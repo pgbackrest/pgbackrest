@@ -7,6 +7,7 @@ Archive Push Command
 #include <unistd.h>
 
 #include "command/archive/common.h"
+#include "command/archive/find.h"
 #include "command/archive/push/file.h"
 #include "command/archive/push/protocol.h"
 #include "command/archive/push/push.h"
@@ -17,6 +18,7 @@ Archive Push Command
 #include "common/debug.h"
 #include "common/log.h"
 #include "common/memContext.h"
+#include "common/regExp.h"
 #include "common/wait.h"
 #include "config/config.h"
 #include "config/exec.h"
@@ -105,11 +107,9 @@ archivePushReadyList(const String *const walPath)
     MEM_CONTEXT_TEMP_BEGIN()
     {
         // Read the ready files from the archive_status directory
-        const StringList *const readyListRaw = strLstSort(
-            storageListP(
-                storagePg(), strNewFmt("%s/" PG_PATH_ARCHIVE_STATUS, strZ(walPath)),
-                .expression = STRDEF("\\" STATUS_EXT_READY "$"), .errorOnMissing = true),
-            sortOrderAsc);
+        const StringList *const readyListRaw = storageListP(
+            storagePg(), strNewFmt("%s/" PG_PATH_ARCHIVE_STATUS, strZ(walPath)), .expression = STRDEF("\\" STATUS_EXT_READY "$"),
+            .errorOnMissing = true);
 
         for (unsigned int readyIdx = 0; readyIdx < strLstSize(readyListRaw); readyIdx++)
         {
@@ -119,7 +119,8 @@ archivePushReadyList(const String *const walPath)
     }
     MEM_CONTEXT_TEMP_END();
 
-    FUNCTION_LOG_RETURN(STRING_LIST, result);
+    // Sort without the extension
+    FUNCTION_LOG_RETURN(STRING_LIST, strLstSort(result, sortOrderAsc));
 }
 
 /***********************************************************************************************************************************
@@ -146,9 +147,7 @@ archivePushProcessList(const String *const walPath)
         // Read the status files from the spool directory, then remove any files that do not end in ok and create a list of the
         // ok files for further processing. The spool out path is created by the foreground process before the async process is
         // forked.
-        const StringList *const statusList = strLstSort(
-            storageListP(storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT_STR, .errorOnMissing = true), sortOrderAsc);
-
+        const StringList *const statusList = storageListP(storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT_STR, .errorOnMissing = true);
         StringList *const okList = strLstNew();
 
         for (unsigned int statusIdx = 0; statusIdx < strLstSize(statusList); statusIdx++)
@@ -164,6 +163,9 @@ archivePushProcessList(const String *const walPath)
             }
         }
 
+        // Sort without the extension
+        strLstSort(okList, sortOrderAsc);
+
         // Read the ready files from the archive_status directory
         const StringList *const readyList = archivePushReadyList(walPath);
 
@@ -178,8 +180,26 @@ archivePushProcessList(const String *const walPath)
                 .errorOnMissing = true);
         }
 
-        // Return all ready files that are not in the ok list
-        result = strLstMove(strLstMergeAnti(readyList, okList), memContextPrior());
+        // Return all ready files that are not in the ok list in the order PostgreSQL archives them: timeline history files first,
+        // then all other files by name
+        StringList *const processList = strLstMergeAnti(readyList, okList);
+        RegExp *const historyExp = regExpNew(WAL_TIMELINE_HISTORY_REGEXP_STR);
+        unsigned int historyTotal = 0;
+
+        for (unsigned int processIdx = 0; processIdx < strLstSize(processList); processIdx++)
+        {
+            const String *const walFile = strLstGet(processList, processIdx);
+
+            // Move the history file after the history files already found
+            if (regExpMatch(historyExp, walFile))
+            {
+                strLstInsert(processList, historyTotal, walFile);
+                strLstRemoveIdx(processList, processIdx + 1);
+                historyTotal++;
+            }
+        }
+
+        result = strLstMove(processList, memContextPrior());
     }
     MEM_CONTEXT_TEMP_END();
 
@@ -420,6 +440,11 @@ cmdArchivePush(void)
                     archiveInfo.pgSystemId, archiveFile, compressTypeEnum(cfgOptionStrId(cfgOptCompressType)),
                     cfgOptionInt(cfgOptCompressLevel), archiveInfo.repoList, archiveInfo.errorList);
 
+                // Throw any errors, even if some pushes were successful. It is important that PostgreSQL receives an error so it
+                // does not remove the file.
+                if (fileResult.error != NULL)
+                    THROW(CommandError, strZ(fileResult.error));
+
                 // If a warning was returned then log it
                 for (unsigned int warnIdx = 0; warnIdx < strLstSize(fileResult.warnList); warnIdx++)
                     LOG_WARN(strZ(strLstGet(fileResult.warnList, warnIdx)));
@@ -440,11 +465,114 @@ typedef struct ArchivePushAsyncData
     const String *walPath;                                          // Path to pg_wal
     StringList *walFileList;                                        // List of wal files to process
     unsigned int walFileIdx;                                        // Current index in the list to be processed
+    unsigned int batchMax;                                          // Maximum WAL files in a batch
+    unsigned int batchTotal;                                        // Total WAL files scheduled in the current batch
     CompressType compressType;                                      // Type of compression for WAL segments
     int compressLevel;                                              // Compression level for wal files
     ArchivePushCheckResult archiveInfo;                             // Archive info
-    bool errorFound;                                                // Has a job errored? If so, stop scheduling new jobs
+    bool repoRemoved;                                               // Was a repo removed since WAL files were last skipped?
+    bool errorFound;                                                // Stop scheduling jobs when a job errored or no repos remain
 } ArchivePushAsyncData;
+
+// Is the WAL file already in all remaining repos?
+static bool
+archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const walFindList, const String *const walFile)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(LIST, repoList);
+        FUNCTION_TEST_PARAM_P(VOID, walFindList);
+        FUNCTION_TEST_PARAM(STRING, walFile);
+    FUNCTION_TEST_END();
+
+    ASSERT(!lstEmpty(repoList));
+
+    bool result = true;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        for (unsigned int repoListIdx = 0; result && repoListIdx < lstSize(repoList); repoListIdx++)
+        {
+            const ArchivePushFileRepoData *const repoData = lstGet(repoList, repoListIdx);
+
+            TRY_BEGIN()
+            {
+                // Find a WAL segment by prefix and any other file by name
+                if (walIsSegment(walFile))
+                    result = walSegmentFind(walFindList[repoListIdx], walFile) != NULL;
+                else
+                {
+                    result = storageExistsP(
+                        storageRepoIdx(repoData->repoIdx),
+                        strNewFmt(STORAGE_REPO_ARCHIVE "/%s/%s", strZ(repoData->archiveId), strZ(walFile)));
+                }
+            }
+            // Treat an error as missing
+            CATCH_ANY()
+            {
+                result = false;
+            }
+            TRY_END();
+        }
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_TEST_RETURN(BOOL, result);
+}
+
+// Skip WAL files that are already in all remaining repos
+static void
+archivePushAsyncSkip(ArchivePushAsyncData *const jobData)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM_P(VOID, jobData);
+    FUNCTION_TEST_END();
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        const List *const repoList = jobData->archiveInfo.repoList;
+        const unsigned int skipIdx = jobData->walFileIdx;
+
+        // Create WAL segment find for each remaining repo
+        WalSegmentFind **const walFindList = memNewPtrArray(lstSize(repoList));
+
+        for (unsigned int repoListIdx = 0; repoListIdx < lstSize(repoList); repoListIdx++)
+        {
+            const ArchivePushFileRepoData *const repoData = lstGet(repoList, repoListIdx);
+
+            walFindList[repoListIdx] = walSegmentFindNew(storageRepoIdx(repoData->repoIdx), repoData->archiveId, false, 0);
+        }
+
+        // Skip to the first WAL file that is missing from a remaining repo
+        while (jobData->walFileIdx < strLstSize(jobData->walFileList) &&
+               archivePushAsyncExists(repoList, walFindList, strLstGet(jobData->walFileList, jobData->walFileIdx)))
+        {
+            jobData->walFileIdx++;
+        }
+
+        const unsigned int skipTotal = jobData->walFileIdx - skipIdx;
+
+        if (skipTotal > 0)
+        {
+            const int errorCode = errorTypeCode(&CommandError);
+            const String *const errorMessage = strNewFmt(
+                ARCHIVE_PUSH_ERROR_MSG, strZ(strLstJoin(jobData->archiveInfo.errorList, "\n")));
+
+            LOG_WARN_FMT(
+                "skipped %u WAL file(s) already in all remaining repos (will be retried): %s%s: [%d] %s", skipTotal,
+                strZ(strLstGet(jobData->walFileList, skipIdx)),
+                skipTotal == 1 ? "" : zNewFmt("...%s", strZ(strLstGet(jobData->walFileList, jobData->walFileIdx - 1))), errorCode,
+                strZ(errorMessage));
+
+            // Write the global error when no job has been scheduled. Otherwise an earlier WAL file has an error from the job that
+            // removed the repo.
+            if (skipIdx == 0)
+                archiveAsyncStatusErrorWrite(archiveModePush, NULL, errorCode, errorMessage);
+        }
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_TEST_RETURN_VOID();
+}
 
 static ProtocolParallelJob *
 archivePushAsyncCallback(void *const data, const unsigned int clientIdx)
@@ -461,15 +589,25 @@ archivePushAsyncCallback(void *const data, const unsigned int clientIdx)
         // No special logic based on the client, we'll just get the next job
         (void)clientIdx;
 
-        // Get a new job if there are any left. Stop scheduling new jobs as soon as one errors so the async process exits and the
-        // next run rechecks the queue. Continuing past an error does not relieve disk pressure since PostgreSQL cannot recycle any
-        // WAL past the oldest unarchived segment, so the sooner the queue is rechecked the sooner WAL can be dropped if needed.
+        // Get a new job if there are any left. Stop scheduling new jobs as soon as a job errors, no repos remain, or the batch is
+        // full so the async process exits and the next run rechecks the queue. Continuing past an error does not relieve disk
+        // pressure since PostgreSQL cannot recycle any WAL past the oldest unarchived segment, so the sooner the queue is rechecked
+        // the sooner WAL can be dropped if needed.
         ArchivePushAsyncData *const jobData = data;
+        const bool schedule = !jobData->errorFound && jobData->batchTotal < jobData->batchMax;
 
-        if (!jobData->errorFound && jobData->walFileIdx < strLstSize(jobData->walFileList))
+        // Skip WAL files once when a repo has been removed
+        if (schedule && jobData->repoRemoved)
+        {
+            archivePushAsyncSkip(jobData);
+            jobData->repoRemoved = false;
+        }
+
+        if (schedule && jobData->walFileIdx < strLstSize(jobData->walFileList))
         {
             const String *const walFile = strLstGet(jobData->walFileList, jobData->walFileIdx);
             jobData->walFileIdx++;
+            jobData->batchTotal++;
 
             PackWrite *const param = protocolPackNew();
 
@@ -511,6 +649,48 @@ archivePushAsyncCallback(void *const data, const unsigned int clientIdx)
     MEM_CONTEXT_TEMP_END();
 
     FUNCTION_TEST_RETURN(PROTOCOL_PARALLEL_JOB, result);
+}
+
+// Remove repos that errored from the repo list and add an error for each to the error list
+static void
+archivePushAsyncRepoRemove(ArchivePushAsyncData *const jobData, PackRead *const jobResult, const String *const walFile)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM_P(VOID, jobData);
+        FUNCTION_TEST_PARAM(PACK_READ, jobResult);
+        FUNCTION_TEST_PARAM(STRING, walFile);
+    FUNCTION_TEST_END();
+
+    ArchivePushCheckResult *const archiveInfo = &jobData->archiveInfo;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        pckReadArrayBeginP(jobResult);
+
+        while (!pckReadNullP(jobResult))
+        {
+            const unsigned int repoIdx = pckReadU32P(jobResult);
+
+            // Remove the repo when it is in the repo list
+            for (unsigned int repoListIdx = 0; repoListIdx < lstSize(archiveInfo->repoList); repoListIdx++)
+            {
+                if (((const ArchivePushFileRepoData *)lstGet(archiveInfo->repoList, repoListIdx))->repoIdx == repoIdx)
+                {
+                    lstRemoveIdx(archiveInfo->repoList, repoListIdx);
+                    strLstAddFmt(
+                        archiveInfo->errorList, "%s: skipped after error pushing WAL file '%s'",
+                        cfgOptionGroupName(cfgOptGrpRepo, repoIdx), strZ(walFile));
+                    jobData->repoRemoved = true;
+                    break;
+                }
+            }
+        }
+
+        pckReadArrayEndP(jobResult);
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_TEST_RETURN_VOID();
 }
 
 FN_EXTERN void
@@ -558,11 +738,14 @@ cmdArchivePushAsync(void)
             const bool drop =
                 cfgOptionTest(cfgOptArchivePushQueueMax) && archivePushDrop(jobData.walPath, archivePushReadyList(jobData.walPath));
 
-            // If not dropping then limit the number of WAL files pushed in a single run to archive-push-batch-size. The queue is
+            // Push all WAL files by default
+            jobData.batchMax = strLstSize(jobData.walFileList);
+
+            // If not dropping then limit the number of WAL files pushed in a batch to archive-push-batch-size. The queue is
             // only rechecked at the start of each run so this bounds how large it can grow before the next run rechecks it. Convert
             // the size to a segment count using the size of the first ready segment and always push at least one file. Files that
             // are not segments also count against the batch, so a run may push only those files when the batch size is small, but
-            // they are acknowledged and drop out of the list for the next run.
+            // they are acknowledged and drop out of the list for the next run or are skipped when a repo has errored.
             if (!drop)
             {
                 // Find the first ready WAL segment. The ready list also contains backup and timeline history files, which are
@@ -589,15 +772,14 @@ cmdArchivePushAsync(void)
 
                     const uint64_t batchMax = cfgOptionUInt64(cfgOptArchivePushBatchSize) / segmentSize;
 
-                    while (strLstSize(jobData.walFileList) > 1 && strLstSize(jobData.walFileList) > batchMax)
-                        strLstRemoveIdx(jobData.walFileList, strLstSize(jobData.walFileList) - 1);
+                    if (batchMax < jobData.batchMax)
+                        jobData.batchMax = batchMax == 0 ? 1 : (unsigned int)batchMax;
                 }
             }
 
             LOG_INFO_FMT(
-                "push %u WAL file(s) to archive: %s%s", strLstSize(jobData.walFileList), strZ(strLstGet(jobData.walFileList, 0)),
-                strLstSize(jobData.walFileList) == 1 ?
-                    "" : zNewFmt("...%s", strZ(strLstGet(jobData.walFileList, strLstSize(jobData.walFileList) - 1))));
+                "push %u WAL file(s) to archive: %s%s", jobData.batchMax, strZ(strLstGet(jobData.walFileList, 0)),
+                jobData.batchMax == 1 ? "" : zNewFmt("...%s", strZ(strLstGet(jobData.walFileList, jobData.batchMax - 1))));
 
             // Drop files if queue max has been exceeded
             if (drop)
@@ -614,72 +796,100 @@ cmdArchivePushAsync(void)
             // Else continue processing
             else
             {
-                // Check archive info for each repo
+                // Check archive info for each repo. Repos that fail the check are not in the repo list.
                 jobData.archiveInfo = archivePushCheck(true);
+                jobData.repoRemoved = !strLstEmpty(jobData.archiveInfo.errorList);
 
-                // Create the parallel executor
-                ProtocolParallel *const parallelExec = protocolParallelNew(
-                    cfgOptionUInt64(cfgOptProtocolTimeout) / 2, archivePushAsyncCallback, &jobData);
-
-                for (unsigned int processIdx = 1; processIdx <= cfgOptionUInt(cfgOptProcessMax); processIdx++)
-                    protocolParallelClientAdd(parallelExec, protocolLocalGet(protocolStorageTypeRepo, 0, processIdx));
-
-                // Process jobs
-                MEM_CONTEXT_TEMP_RESET_BEGIN()
+                // Process a batch. Process another batch when a repo was removed after the last job in the batch was scheduled.
+                do
                 {
-                    do
+                    jobData.batchTotal = 0;
+
+                    // Create the parallel executor
+                    ProtocolParallel *const parallelExec = protocolParallelNew(
+                        cfgOptionUInt64(cfgOptProtocolTimeout) / 2, archivePushAsyncCallback, &jobData);
+
+                    for (unsigned int processIdx = 1; processIdx <= cfgOptionUInt(cfgOptProcessMax); processIdx++)
+                        protocolParallelClientAdd(parallelExec, protocolLocalGet(protocolStorageTypeRepo, 0, processIdx));
+
+                    // Process jobs
+                    MEM_CONTEXT_TEMP_RESET_BEGIN()
                     {
-                        const unsigned int completed = protocolParallelProcess(parallelExec);
-
-                        for (unsigned int jobIdx = 0; jobIdx < completed; jobIdx++)
+                        do
                         {
-                            protocolKeepAlive();
+                            const unsigned int completed = protocolParallelProcess(parallelExec);
 
-                            // Get the job and job key
-                            ProtocolParallelJob *const job = protocolParallelResult(parallelExec);
-                            const unsigned int processId = protocolParallelJobProcessId(job);
-                            const String *const walFile = varStr(protocolParallelJobKey(job));
-
-                            // The job was successful
-                            if (protocolParallelJobErrorCode(job) == 0)
+                            for (unsigned int jobIdx = 0; jobIdx < completed; jobIdx++)
                             {
-                                // Output file warnings
-                                const StringList *const fileWarnList = pckReadStrLstP(protocolParallelJobResult(job));
+                                protocolKeepAlive();
 
-                                for (unsigned int warnIdx = 0; warnIdx < strLstSize(fileWarnList); warnIdx++)
-                                    LOG_WARN_PID(processId, strZ(strLstGet(fileWarnList, warnIdx)));
+                                // Get the job and job key
+                                ProtocolParallelJob *const job = protocolParallelResult(parallelExec);
+                                const unsigned int processId = protocolParallelJobProcessId(job);
+                                const String *const walFile = varStr(protocolParallelJobKey(job));
+                                int errorCode = protocolParallelJobErrorCode(job);
+                                const String *errorMessage = protocolParallelJobErrorMessage(job);
 
-                                // Log success
-                                LOG_DETAIL_PID_FMT(processId, "pushed WAL file '%s' to the archive", strZ(walFile));
+                                // The job was successful
+                                if (errorCode == 0)
+                                {
+                                    PackRead *const jobResult = protocolParallelJobResult(job);
+                                    const StringList *const fileWarnList = pckReadStrLstP(jobResult);
+                                    const String *const fileError = pckReadStrP(jobResult);
 
-                                // Write the status file
-                                archiveAsyncStatusOkWrite(
-                                    archiveModePush, walFile, strLstEmpty(fileWarnList) ? NULL : strLstJoin(fileWarnList, "\n"));
+                                    // The WAL file was pushed to all repos
+                                    if (fileError == NULL)
+                                    {
+                                        // Output file warnings
+                                        for (unsigned int warnIdx = 0; warnIdx < strLstSize(fileWarnList); warnIdx++)
+                                            LOG_WARN_PID(processId, strZ(strLstGet(fileWarnList, warnIdx)));
+
+                                        // Log success
+                                        LOG_DETAIL_PID_FMT(processId, "pushed WAL file '%s' to the archive", strZ(walFile));
+
+                                        // Write the status file
+                                        archiveAsyncStatusOkWrite(
+                                            archiveModePush, walFile,
+                                            strLstEmpty(fileWarnList) ? NULL : strLstJoin(fileWarnList, "\n"));
+                                    }
+                                    // Else one or more repos errored
+                                    else
+                                    {
+                                        archivePushAsyncRepoRemove(&jobData, jobResult, walFile);
+
+                                        if (lstEmpty(jobData.archiveInfo.repoList))
+                                            jobData.errorFound = true;
+
+                                        errorCode = errorTypeCode(&CommandError);
+                                        errorMessage = fileError;
+                                    }
+                                }
+                                // Else the job errored
+                                else
+                                    jobData.errorFound = true;
+
+                                // Log the error and write the status file
+                                if (errorCode != 0)
+                                {
+                                    LOG_WARN_PID_FMT(
+                                        processId,
+                                        "could not push WAL file '%s' to the archive (will be retried): [%d] %s", strZ(walFile),
+                                        errorCode, strZ(errorMessage));
+
+                                    archiveAsyncStatusErrorWrite(archiveModePush, walFile, errorCode, errorMessage);
+                                }
+
+                                protocolParallelJobFree(job);
                             }
-                            // Else the job errored
-                            else
-                            {
-                                jobData.errorFound = true;
 
-                                LOG_WARN_PID_FMT(
-                                    processId,
-                                    "could not push WAL file '%s' to the archive (will be retried): [%d] %s", strZ(walFile),
-                                    protocolParallelJobErrorCode(job), strZ(protocolParallelJobErrorMessage(job)));
-
-                                archiveAsyncStatusErrorWrite(
-                                    archiveModePush, walFile, protocolParallelJobErrorCode(job),
-                                    protocolParallelJobErrorMessage(job));
-                            }
-
-                            protocolParallelJobFree(job);
+                            // Reset the memory context occasionally so we don't use too much memory or slow down processing
+                            MEM_CONTEXT_TEMP_RESET(1000);
                         }
-
-                        // Reset the memory context occasionally so we don't use too much memory or slow down processing
-                        MEM_CONTEXT_TEMP_RESET(1000);
+                        while (!protocolParallelDone(parallelExec));
                     }
-                    while (!protocolParallelDone(parallelExec));
+                    MEM_CONTEXT_TEMP_END();
                 }
-                MEM_CONTEXT_TEMP_END();
+                while (jobData.repoRemoved && !jobData.errorFound && jobData.walFileIdx < strLstSize(jobData.walFileList));
 
                 // If processing was stopped early because a job errored then log a warning. The remaining WAL is left for the next
                 // run, which will recheck the queue and drop WAL if it now exceeds queue-max.
