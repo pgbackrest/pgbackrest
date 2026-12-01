@@ -12,6 +12,7 @@ Test Archive Push Command
 #include "harness/info.h"
 #include "harness/postgres.h"
 #include "harness/protocol.h"
+#include "harness/storageHelper.h"
 
 /***********************************************************************************************************************************
 Test Run
@@ -1483,19 +1484,23 @@ testRun(void)
             .comment = "check status files");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("repo errors on the last WAL file");
+        TEST_TITLE("repo write storage error on the last WAL file");
 
         HRN_STORAGE_PATH_REMOVE(storagePgWrite(), "pg_wal/archive_status", .recurse = true);
         HRN_STORAGE_PUT_EMPTY(
             storagePgWrite(), "pg_wal/archive_status/000000010000000100000004.00000028.backup.ready");
+
+        // Error when creating repo1 write storage
+        hrnStorageHelperRepoWriteErrorSet(true, 0);
 
         TEST_RESULT_VOID(cmdArchivePushAsync(), "push backup history file");
         TEST_RESULT_LOG(
             "P00   INFO: push 1 WAL file(s) to archive: 000000010000000100000004.00000028.backup\n"
             "P01   WARN: could not push WAL file '000000010000000100000004.00000028.backup' to the archive (will be retried): "
             "[104] archive-push command encountered error(s):\n"
-            "            repo1: [FileOpenError] unable to open file '" TEST_PATH
-            "/repo/archive/test/18-1/0000000100000001/000000010000000100000004.00000028.backup' for write: [13] Permission denied");
+            "            repo1: [HostConnectError] unable to connect to repo host");
+
+        hrnStorageHelperRepoWriteErrorSet(false, 0);
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("skip all WAL files");

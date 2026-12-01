@@ -270,16 +270,25 @@ archivePushFile(
                 // Does this repo need a copy?
                 if (destinationCopy[repoListIdx])
                 {
-                    // Create destination file
-                    destination[repoListIdx] = storageNewWriteP(
-                        storageRepoIdxWrite(repoData->repoIdx),
-                        strNewFmt(STORAGE_REPO_ARCHIVE "/%s/%s", strZ(repoData->archiveId), strZ(archiveDestination)),
-                        .compressible = compressible);
+                    TRY_BEGIN()
+                    {
+                        // Create destination file
+                        destination[repoListIdx] = storageNewWriteP(
+                            storageRepoIdxWrite(repoData->repoIdx),
+                            strNewFmt(STORAGE_REPO_ARCHIVE "/%s/%s", strZ(repoData->archiveId), strZ(archiveDestination)),
+                            .compressible = compressible);
 
-                    // Add the encrypt filter to write the format header when required
-                    cipherBlockFormatFilterGroupWriteAddP(
-                        ioWriteFilterGroup(storageWriteIo(destination[repoListIdx])), repoData->cipherSpecArchive,
-                        repoData->format, .keyId = repoData->cipherIdArchive);
+                        // Add the encrypt filter to write the format header when required
+                        cipherBlockFormatFilterGroupWriteAddP(
+                            ioWriteFilterGroup(storageWriteIo(destination[repoListIdx])), repoData->cipherSpecArchive,
+                            repoData->format, .keyId = repoData->cipherIdArchive);
+                    }
+                    CATCH_ANY()
+                    {
+                        archivePushErrorAdd(repoErrorList, repoData->repoIdx);
+                        destinationCopy[repoListIdx] = false;
+                    }
+                    TRY_END();
                 }
             }
 
