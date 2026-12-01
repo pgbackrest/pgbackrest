@@ -147,7 +147,7 @@ testManifestMinimal(const String *label, unsigned int pgVersion, const String *p
 #ifdef HAVE_SYNCFS
 
 /***********************************************************************************************************************************
-Observe real coordinator state at descriptor acquisition and the barrier, without replacing restore orchestration
+Check restore state before writes and before pg_control is published
 ***********************************************************************************************************************************/
 static void
 testRestoreSyncBeforeWrite(void)
@@ -2271,7 +2271,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdRestore, argList);
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("one descriptor per filesystem across linked, mounted and tablespace paths");
+        TEST_TITLE("one descriptor per filesystem");
 
         Manifest *manifest = testManifestMinimal(STRDEF("20161219-212741F"), PG_VERSION_17, STRDEF("/pg"));
         HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_data/pg_wal");
@@ -2314,7 +2314,7 @@ testRun(void)
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("open failure releases descriptors acquired for prior paths");
+        TEST_TITLE("open failure");
 
         manifest = testManifestMinimal(STRDEF("20161219-212741F"), PG_VERSION_17, STRDEF("/pg"));
         HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_data/pg_wal");
@@ -2330,7 +2330,7 @@ testRun(void)
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("fstat failure closes the pending descriptor and preserves the error when cleanup also fails");
+        TEST_TITLE("fstat and close failure");
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
             {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
@@ -2374,7 +2374,7 @@ testRun(void)
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("close failure leaves remaining descriptors for error cleanup");
+        TEST_TITLE("close failure");
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
             {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
@@ -3648,7 +3648,7 @@ testRun(void)
         hrnCfgEnvRawZ(cfgOptRepoCipherPass, TEST_CIPHER_PASS);
         HRN_CFG_LOAD(cfgCmdStanzaCreate, argList);
 
-        // Create pg_control and PG_VERSION after loading this test's storage configuration
+        // Create pg_control and PG_VERSION
         HRN_PG_CONTROL_PUT(storagePgWrite(), PG_VERSION_15);
         HRN_STORAGE_PUT_Z(storagePgWrite(), PG_FILE_PGVERSION, PG_VERSION_15_Z);
 
@@ -3779,7 +3779,7 @@ testRun(void)
         TEST_ERROR(hrnCmdRestore(), CryptoError, "raised from local-1 shim protocol: cipher header missing");
 
 #ifdef HAVE_SYNCFS
-        // The same worker failure must unwind retained descriptors without synchronizing incomplete work or publishing control
+        // Worker failure with syncfs
         StringList *const syncArgList = strLstDup(argList);
         hrnCfgArgRawStrId(syncArgList, cfgOptRestoreSyncMethod, CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS);
         HRN_CFG_LOAD(cfgCmdRestore, syncArgList);
@@ -3855,7 +3855,7 @@ testRun(void)
 
 #ifdef HAVE_SYNCFS
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("syncfs delta restoration completes file work before a terminal barrier failure");
+        TEST_TITLE("syncfs failure");
 
         const Buffer *const relationExpected = storageGetP(storageNewReadP(storagePg(), STRDEF(PG_PATH_BASE "/1/2")));
         Buffer *const relationExtended = bufDup(relationExpected);
@@ -3892,7 +3892,7 @@ testRun(void)
         TEST_RESULT_LOG_EMPTY_OR_CONTAINS("sync filesystem containing '" TEST_PATH "/pg'");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("a later filesystem failure prevents publication after the first barrier succeeds");
+        TEST_TITLE("syncfs failure on second filesystem");
 
         HRN_CFG_LOAD(cfgCmdRestore, argList);
         HRN_RESTORE_SYNC_SCRIPT_SET(
@@ -3923,7 +3923,7 @@ testRun(void)
         TEST_RESULT_LOG_EMPTY_OR_CONTAINS("sync filesystem containing '" TEST_PATH "/pg'");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("successful delta rerun publishes control only after the retained descriptor barrier and close");
+        TEST_TITLE("syncfs delta restore");
 
         HRN_CFG_LOAD(cfgCmdRestore, argList);
         HRN_RESTORE_SYNC_SCRIPT_SET(
@@ -3950,7 +3950,7 @@ testRun(void)
         hrnRestoreSyncScriptClear();
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("syncfs repairs only missing blocks while deferring file synchronization");
+        TEST_TITLE("syncfs block incremental delta restore");
 
         HRN_STORAGE_PUT(storagePgWrite(), PG_PATH_BASE "/1/2", relation);
         HRN_CFG_LOAD(cfgCmdRestore, argList);

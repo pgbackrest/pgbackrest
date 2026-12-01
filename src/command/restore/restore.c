@@ -32,7 +32,7 @@ Restore Command
 #include "validate.c.inc"
 
 /***********************************************************************************************************************************
-Synchronize restored paths in the data directory. The global path is synchronized after pg_control is published.
+Synchronize restored paths in the data directory except global. The global path is synchronized after pg_control is written.
 ***********************************************************************************************************************************/
 static void
 restorePathSync(const Manifest *const manifest)

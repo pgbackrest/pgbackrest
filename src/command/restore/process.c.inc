@@ -456,7 +456,7 @@ restoreJobCallback(void *const data, const unsigned int clientIdx)
                 pckWriteModeP(param, file.mode);
                 pckWriteBoolP(param, restoreFileZeroed(file.name, jobData->zeroExp));
 
-                // Skip file sync when filesystems are synced, except for file links
+                // Skip file sync when syncFileSystem is true and the file is not a file link
                 pckWriteBoolP(
                     param, jobData->syncFileSystem && manifestTargetFindDefault(jobData->manifest, file.name, NULL) == NULL);
 

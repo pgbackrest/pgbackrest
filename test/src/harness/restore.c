@@ -8,7 +8,6 @@ Harness for Restore Testing
 #include <sys/stat.h>
 #include <unistd.h>
 
-// Include the coordinator headers before syscall macros so inline interface methods are not rewritten
 #include "command/lock.h"
 #include "command/restore/protocol.h"
 #include "command/restore/restore.h"
@@ -31,13 +30,13 @@ Harness for Restore Testing
 #include "harness/test.intern.h"
 
 /***********************************************************************************************************************************
-Observe the real writer's synchronization setting for one destination, without intercepting fixture or repository writes
+Check the sync setting of restore writes to one file
 ***********************************************************************************************************************************/
 static struct
 {
     const char *file;
     bool syncFile;
-    int fd;                                                         // Shared observation file inherited by local worker processes
+    int fd;                                                         // File with one byte for each matching write
 } hrnRestoreWriteSyncLocal = {.fd = -1};
 
 void
@@ -215,7 +214,7 @@ hrnRestoreSyncScriptClear(void)
 #endif
 
 /***********************************************************************************************************************************
-Include the real restore implementation with only individual filesystem calls intercepted
+Shim modules with storageNewWrite() and filesystem calls replaced
 ***********************************************************************************************************************************/
 #define storageNewWrite(...)                                       hrnRestoreNewWrite(__VA_ARGS__)
 

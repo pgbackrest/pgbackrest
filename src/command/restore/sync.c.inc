@@ -1,8 +1,9 @@
 /***********************************************************************************************************************************
 Restore Filesystem Synchronization
 
-Before workers write, retain one descriptor for every filesystem containing a restored path. After workers finish, synchronize every
-retained filesystem before publishing pg_control. Destination mounts and links must remain unchanged throughout the restore.
+A descriptor is retained for each filesystem containing a restored path before the workers write. After the workers finish, each
+filesystem is synced with syncfs() before pg_control is written. syncfs() reports writeback errors that occur after the descriptor
+was opened. Destination mounts and links must remain unchanged during the restore.
 ***********************************************************************************************************************************/
 #ifdef HAVE_SYNCFS
 
@@ -13,19 +14,19 @@ retained filesystem before publishing pg_control. Destination mounts and links m
 
 typedef struct RestoreSyncFileSystem
 {
-    dev_t device;                                                   // Device used to identify the filesystem
-    int fd;                                                         // Descriptor retained until synchronization completes
-    const String *path;                                             // Target path for error reporting
+    dev_t device;                                                   // Device that identifies the filesystem
+    int fd;                                                         // Descriptor retained until the filesystem is synced
+    const String *path;                                             // Path the descriptor was opened on, used in messages
 } RestoreSyncFileSystem;
 
 typedef struct RestoreSync
 {
-    List *fileSystemList;                                           // One descriptor per destination filesystem
+    List *fileSystemList;                                           // One descriptor per filesystem
     int pendingFd;                                                  // Descriptor being added to the list
 } RestoreSync;
 
 /***********************************************************************************************************************************
-Release descriptors on error without masking the original error or synchronizing incomplete work
+Close descriptors that are still open without syncing them. Close errors are ignored.
 ***********************************************************************************************************************************/
 static void
 restoreSyncFreeResource(void *const data)
@@ -51,7 +52,8 @@ restoreSyncFreeResource(void *const data)
 }
 
 /***********************************************************************************************************************************
-Retain a descriptor for the filesystem containing a path, closing duplicate descriptors immediately
+Retain a descriptor for the filesystem containing a path. The descriptor is closed when a descriptor for the filesystem is already
+retained.
 ***********************************************************************************************************************************/
 static void
 restoreSyncPathAdd(RestoreSync *const this, const String *const path)
@@ -104,8 +106,7 @@ restoreSyncPathAdd(RestoreSync *const this, const String *const path)
 }
 
 /***********************************************************************************************************************************
-Open restored paths before restore jobs write data. Keeping the descriptor open allows syncfs() to report writeback errors since it
-was opened. Multiple paths on one filesystem need only one descriptor.
+Retain a descriptor for each filesystem containing a restored path. Paths on the same filesystem share one descriptor.
 ***********************************************************************************************************************************/
 static RestoreSync *
 restoreSyncNew(const Manifest *const manifest)
@@ -121,7 +122,7 @@ restoreSyncNew(const Manifest *const manifest)
         *this = (RestoreSync){.fileSystemList = lstNewP(sizeof(RestoreSyncFileSystem)), .pendingFd = -1};
         memContextCallbackSet(objMemContext(this), restoreSyncFreeResource, this);
 
-        // Manifest paths include the data directory, tablespaces, path links and directly mounted paths, e.g. pg_wal
+        // Manifest paths include the data directory, tablespaces, path links, and directly mounted paths, e.g. pg_wal
         for (unsigned int pathIdx = 0; pathIdx < manifestPathTotal(manifest); pathIdx++)
         {
             MEM_CONTEXT_TEMP_BEGIN()
@@ -140,8 +141,8 @@ restoreSyncNew(const Manifest *const manifest)
 }
 
 /***********************************************************************************************************************************
-Synchronize all destination filesystems before pg_control is published. A failure must abort restore, even if earlier filesystems
-were synchronized successfully. Close descriptors only after every barrier succeeds, with error cleanup handling any remaining ones.
+Sync each filesystem. The descriptors are closed after every filesystem is synced. On error restoreSyncFreeResource() closes the
+descriptors that are still open.
 ***********************************************************************************************************************************/
 static void
 restoreFileSystemSync(RestoreSync *const this)

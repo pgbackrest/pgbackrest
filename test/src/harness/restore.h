@@ -10,7 +10,7 @@ Harness for Restore Testing
 #include "common/macro.h"
 
 /***********************************************************************************************************************************
-Script individual filesystem operations without replacing the restore helper or coordinator
+Scripted filesystem calls for restore sync
 ***********************************************************************************************************************************/
 #ifdef HAVE_SYNCFS
 
@@ -28,8 +28,8 @@ typedef struct HrnRestoreSyncScript
     const char *path;                                               // Expected path for open
     int fd;                                                         // Descriptor returned by open or passed to other operations
     dev_t device;                                                   // Device returned by fstat
-    int errNo;                                                      // Return -1 with this errno when nonzero
-    void (*callback)(void);                                         // Observe actual restore state at this operation
+    int errNo;                                                      // Return -1 with this errno when errNo != 0
+    void (*callback)(void);                                         // Function called at this operation
 } HrnRestoreSyncScript;
 
 #define HRN_RESTORE_SYNC_SCRIPT_SET(...)                                                                                           \
@@ -48,8 +48,8 @@ void hrnRestoreSyncScriptClear(void);
 #endif
 
 /***********************************************************************************************************************************
-Check synchronization on writers for this absolute destination path. Pass NULL to disable observation. The path must remain valid
-until the next call. Only writers created by the restore implementation are observed.
+Check the sync setting of restore writes to a file. NULL disables the check. The file must remain valid until the next call. Only
+writes from the shim modules are checked.
 ***********************************************************************************************************************************/
 void hrnRestoreWriteSyncSet(const char *file, bool syncFile);
 unsigned int hrnRestoreWriteSyncTotal(void);
