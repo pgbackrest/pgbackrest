@@ -3060,6 +3060,7 @@ testRun(void)
             "P00 DETAIL: [DRY-RUN] repo2: 12-2 remove archive path 0000000100000000\n"
             "P00   INFO: [DRY-RUN] repo2: 12-2 remove archive, start = 0000000100000000, stop = 0000000100000000\n"
             "P00   INFO: [DRY-RUN] repo2: 12-2 remove history file 00000002.history\n"
+            "P00   INFO: [DRY-RUN] repo2: 12-2 remove history file 00000003.history\n"
             "P00   INFO: [DRY-RUN] repo2: remove archive key id 0\n"
             "P00   INFO: [DRY-RUN] repo2: remove archive key id 1\n"
             "P00   INFO: [DRY-RUN] repo2: remove archive key id 2");
