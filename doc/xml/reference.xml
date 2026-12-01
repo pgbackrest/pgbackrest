@@ -1914,6 +1914,8 @@
 
                             <p><id>syncfs</id> also synchronizes unrelated writes on the same filesystems. Errors writing that data to disk may therefore cause the restore to fail.</p>
 
+                            <p>When <postgres/> starts on a restored online backup it synchronizes every file in the data directory before recovery begins. For <postgres/> &gt;= 14 set <setting>recovery_init_sync_method=syncfs</setting> to use <id>syncfs</id> for this step as well.</p>
+
                             <admonition type="warning">On Linux kernels before 5.8, <id>syncfs</id> does not report writeback errors. Distribution kernels may backport this support, so the kernel version is not checked. Use a kernel that reports these errors before selecting <id>syncfs</id>.</admonition>
                         </text>
 
