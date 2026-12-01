@@ -149,7 +149,7 @@ Option constants
 #define CFGOPT_VERBOSE                                              "verbose"
 #define CFGOPT_VERSION                                              "version"
 
-#define CFG_OPTION_TOTAL                                            208
+#define CFG_OPTION_TOTAL                                            209
 
 /***********************************************************************************************************************************
 Option value constants
