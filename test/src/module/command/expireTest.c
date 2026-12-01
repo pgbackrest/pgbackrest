@@ -739,7 +739,7 @@ testRun(void)
         InfoBackup *infoBackup = NULL;
         TEST_ASSIGN(infoBackup, infoBackupNewLoad(ioBufferReadNew(backupInfoContent), cipherSpecNewNone()), "get backup.info");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "archive retention not set");
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, strLstNew(), 0), "archive retention not set");
         TEST_RESULT_LOG(
             "P00   WARN: option 'repo1-retention-full' is not set for 'repo1-retention-full-type=count', the repository may run out"
             " of space\n"
@@ -747,7 +747,9 @@ testRun(void)
             " maximum.\n"
             "P00   INFO: option 'repo1-retention-archive' is not set - archive logs will not be expired");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, true, 0), "archive retention not set - retention-full-type=time");
+        TEST_RESULT_VOID(
+            removeExpiredArchive(infoBackup, true, strLstNew(), 0),
+            "archive retention not set - retention-full-type=time");
         TEST_RESULT_LOG("P00   INFO: repo1: time-based archive retention not met - archive logs will not be expired");
 
         // -------------------------------------------------------------------------------------------------------------------------
@@ -758,7 +760,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention set, retention type default, no current backups");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention set, retention type default, no current backups");
         TEST_RESULT_LOG(
             "P00   WARN: option 'repo1-retention-full' is not set for 'repo1-retention-full-type=count', the repository may run out"
             " of space\n"
@@ -858,7 +861,7 @@ testRun(void)
             "1={\"db-id\":6625592122879095702,\"db-version\":\"9.4\"}\n"
             "2={\"db-id\":6626363367545678089,\"db-version\":\"10\"}");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, true, 0), "no archive on disk");
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, true, strLstNew(), 0), "no archive on disk");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("retention-archive set - remove archives across timelines");
@@ -872,7 +875,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention type = full (default), repo1-retention-archive=3");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention type = full (default), repo1-retention-archive=3");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(2, 10, "0000000100000000"),
@@ -895,7 +899,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention type = full (default), repo1-retention-archive=2");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention type = full (default), repo1-retention-archive=2");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(2, 2, "0000000100000000"),
@@ -919,7 +924,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive retention type = full (default), repo1-retention-archive=1");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive retention type = full (default), repo1-retention-archive=1");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(2, 2, "0000000100000000"),
@@ -946,7 +952,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0),
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
             "full counts as differential and incremental associated with differential expires");
 
         String *result = strNewFmt(
@@ -979,7 +985,7 @@ testRun(void)
         // Regenerate archive
         archiveGenerate(storageRepoWrite(), STORAGE_REPO_ARCHIVE, 1, 10, "9.4-1", "0000000200000000");
 
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "differential and full count as an incremental");
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, strLstNew(), 0), "differential and full count as an incremental");
 
         result = strNewFmt(
             "%s%s%s", archiveExpectList(2, 2, "0000000200000000"), archiveExpectList(4, 5, "0000000200000000"),
@@ -1467,7 +1473,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "backup selected for retention does not have archive-start so do nothing");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "backup selected for retention does not have archive-start so do nothing");
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(1, 5, "0000000100000000"),
             .comment = "nothing removed from 9.4-1/0000000100000000");
@@ -1482,7 +1489,8 @@ testRun(void)
         harnessLogLevelSet(logLevelDetail);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "backup earlier than selected for retention does not have archive-start");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "backup earlier than selected for retention does not have archive-start");
         TEST_RESULT_LOG(
             "P00 DETAIL: repo1: 9.4-1 archive retention on backup 20181119-152138F, start = 000000010000000000000002"
             ", stop = 000000010000000000000002\n"
@@ -1861,7 +1869,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0),
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
             "archive-expire-before triggers expiration though repo1-retention-archive is not satisfied by any backup");
 
         TEST_RESULT_BOOL(
@@ -1917,7 +1925,8 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0), "archive-expire-before before backup start caps removal at the segment");
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
+            "archive-expire-before before backup start caps removal at the segment");
 
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_ARCHIVE "/9.4-1/0000000100000000", archiveExpectList(3, 10, "0000000100000000"),
@@ -1938,7 +1947,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
         TEST_RESULT_VOID(
-            removeExpiredArchive(infoBackup, false, 0),
+            removeExpiredArchive(infoBackup, false, strLstNew(), 0),
             "archive-expire-before at/after backup start cannot remove WAL the backup requires");
 
         TEST_STORAGE_LIST(
@@ -2778,9 +2787,9 @@ testRun(void)
         #define TEST_ARCHIVE_INFO_FORMAT_6(rotateTime)                                                                             \
             zNewFmt(                                                                                                               \
                 "[cipher]\n"                                                                                                       \
-                "cipher-pass={\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\"}}\n"                    \
+                "cipher-pass={\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\","                       \
+                "\"time\":%" PRId64 "}}\n"                                                                                         \
                 "cipher-pass-current=\"1\"\n"                                                                                      \
-                "cipher-pass-rotate=%" PRId64 "\n"                                                                                 \
                 "\n"                                                                                                               \
                 "[db]\n"                                                                                                           \
                 "db-id=2\n"                                                                                                        \
@@ -2875,6 +2884,197 @@ testRun(void)
         TEST_ASSIGN(
             infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
         TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive)), "2", "new key is current");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("archive keys kept");
+
+        // Archive info with the keys and the current key id given
+        #define TEST_ARCHIVE_INFO_KEY_PUT(keys, current)                                                                           \
+            HRN_INFO_PUT(                                                                                                          \
+                storageRepoIdxWrite(1), INFO_ARCHIVE_PATH_FILE,                                                                    \
+                zNewFmt(                                                                                                           \
+                    "[cipher]\n"                                                                                                   \
+                    "cipher-pass={%s}\n"                                                                                           \
+                    "cipher-pass-current=\"%s\"\n"                                                                                 \
+                    "\n"                                                                                                           \
+                    "[db]\n"                                                                                                       \
+                    "db-id=2\n"                                                                                                    \
+                    "db-system-id=6626363367545678089\n"                                                                           \
+                    "db-version=\"12\"\n"                                                                                          \
+                    "\n"                                                                                                           \
+                    "[db:history]\n"                                                                                               \
+                    "1={\"db-id\":6625592122879095702,\"db-version\":\"9.4\"}\n"                                                   \
+                    "2={\"db-id\":6626363367545678089,\"db-version\":\"12\"}",                                                     \
+                    keys, current),                                                                                                \
+                .format = REPOSITORY_FORMAT_6, .header = true, .cipherSpec = TEST_CIPHER_SPEC)
+
+        // Total archive keys in archive info
+        #define TEST_ARCHIVE_KEY_TOTAL(total)                                                                                      \
+            TEST_RESULT_UINT(                                                                                                      \
+                cipherSpecMapSize(                                                                                                 \
+                    infoArchiveCipherSpecMap(                                                                                      \
+                        infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC))),                    \
+                total, "archive key total")
+
+        // Key 3 was added more than 30 days before the oldest backup started and key 4 is current. Keys older than key 3 can be
+        // removed when all retained WAL is newer than the oldest retained backup.
+        const char *const archiveKeyList = zNewFmt(
+            "\"0\":{\"digest\":\"sha1\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE "\"}"
+            ",\"1\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1530000000}"
+            ",\"2\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1535000000}"
+            ",\"3\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":1539000000}"
+            ",\"4\":{\"digest\":\"sha256\",\"key\":\"" TEST_CIPHER_PASS_ARCHIVE_BASE64 "\",\"time\":%" PRId64 "}",
+            (int64_t)timeRotate);
+
+        // Archive retention not set
+        TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
+
+        StringList *argListKeep = strLstDup(argListAvoidWarn);
+        hrnCfgArgRawZ(argListKeep, cfgOptRepo, "2");
+        hrnCfgArgKeyRawZ(argListKeep, cfgOptRepoPath, 2, TEST_PATH "/repo2");
+        hrnCfgArgKeyRawStrId(argListKeep, cfgOptRepoCipherType, 2, cipherTypeAes256Cbc);
+        HRN_CFG_LOAD(cfgCmdExpire, argListKeep);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00   WARN: option 'repo2-retention-full' is not set for 'repo2-retention-full-type=count', the repository may run out"
+            " of space\n"
+            "            HINT: to retain full backups indefinitely (without warning), set option 'repo2-retention-full' to the"
+            " maximum.\n"
+            "P00   INFO: option 'repo2-retention-archive' is not set - archive logs will not be expired");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        // Archive retention not met
+        argListKeep = strLstDup(argListRepo2);
+        hrnCfgArgKeyRawZ(argListKeep, cfgOptRepoRetentionArchive, 2, "2");
+        HRN_CFG_LOAD(cfgCmdExpire, argListKeep);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG("");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        // Archive expire before a segment
+        argListKeep = strLstDup(argListRepo2);
+        hrnCfgArgRawZ(argListKeep, cfgOptArchiveExpireBefore, "000000010000000000000002");
+        HRN_CFG_LOAD(cfgCmdExpire, argListKeep);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        // Retention backup without an archive start
+        InfoBackup *const infoBackupNoStart = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        infoBackupDataByLabel(infoBackupNoStart, STRDEF("20181119-152850F"))->backupArchiveStart = NULL;
+        infoBackupFormatSet(infoBackupNoStart, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupNoStart, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG("");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+
+        infoBackupDataByLabel(infoBackupNoStart, STRDEF("20181119-152850F"))->backupArchiveStart =
+            STRDEF("000000010000000000000002");
+        infoBackupFormatSet(infoBackupNoStart, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupNoStart, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("archive keys removed");
+
+        TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
+
+        // A retained history file is encrypted with key 1. Key 1 and every newer key are kept. A newer history file is encrypted
+        // with the current key.
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", "PGBR006K\x01" "1");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000003.history", "PGBR006K\x01" "4");
+
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove\n"
+            "P00   INFO: repo2: remove archive key id 0");
+
+        TEST_ASSIGN(
+            infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
+        TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(infoArchive)), 4, "key 0 removed");
+
+        // History files without a readable key id keep every key
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000005.history", "PGBR");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000006.history", "PGBR006K\x01" "x");
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove\n"
+            "P00   WARN: repo2: unable to read archive key id from '" TEST_PATH "/repo2/archive/db/12-2/00000005.history': cipher"
+            " header missing\n"
+            "            HINT: archive keys are not removed while a history file cannot be read.\n"
+            "P00   WARN: repo2: unable to read archive key id from '" TEST_PATH "/repo2/archive/db/12-2/00000006.history': unable"
+            " to convert base 10 string 'x' to unsigned int\n"
+            "            HINT: archive keys are not removed while a history file cannot be read.");
+
+        TEST_ASSIGN(
+            infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
+        TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(infoArchive)), 4, "no keys removed");
+
+        // Keys 1 and 2 are removed once no retained history file is encrypted with key 1
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000005.history");
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000006.history");
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000010000000000000002\n"
+            "P00   INFO: repo2: 12-2 no archive to remove\n"
+            "P00   INFO: repo2: remove archive key id 1\n"
+            "P00   INFO: repo2: remove archive key id 2");
+
+        TEST_ASSIGN(
+            infoArchive, infoArchiveLoadFile(storageRepoIdx(1), INFO_ARCHIVE_PATH_FILE_STR, TEST_CIPHER_SPEC), "load archive info");
+        TEST_RESULT_UINT(cipherSpecMapSize(infoArchiveCipherSpecMap(infoArchive)), 2, "keys 1 and 2 removed");
+        TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive)), "4", "current key kept");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("archive keys removed in dry-run mode skip history files that would be removed");
+
+        // The retention backup is on timeline 3 and the history file of timeline 2 is encrypted with key 1
+        InfoBackup *const infoBackupTimeline = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        infoBackupDataByLabel(infoBackupTimeline, STRDEF("20181119-152850F"))->backupArchiveStart =
+            STRDEF("000000030000000000000002");
+        infoBackupFormatSet(infoBackupTimeline, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupTimeline, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+
+        TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", "PGBR006K\x01" "1");
+
+        HRN_CFG_LOAD(cfgCmdExpire, argListDryRun);
+
+        TEST_RESULT_VOID(cmdExpire(), "expire");
+        TEST_RESULT_LOG(
+            "P00 DETAIL: [DRY-RUN] repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000030000000000000002\n"
+            "P00 DETAIL: [DRY-RUN] repo2: 12-2 remove archive path 0000000100000000\n"
+            "P00   INFO: [DRY-RUN] repo2: 12-2 remove archive, start = 0000000100000000, stop = 0000000100000000\n"
+            "P00   INFO: [DRY-RUN] repo2: 12-2 remove history file 00000002.history\n"
+            "P00   INFO: [DRY-RUN] repo2: 12-2 remove history file 00000003.history\n"
+            "P00   INFO: [DRY-RUN] repo2: remove archive key id 0\n"
+            "P00   INFO: [DRY-RUN] repo2: remove archive key id 1\n"
+            "P00   INFO: [DRY-RUN] repo2: remove archive key id 2");
+        TEST_ARCHIVE_KEY_TOTAL(5);
+        TEST_STORAGE_EXISTS(
+            storageRepoIdx(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", .comment = "history file not removed");
+
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        infoBackupDataByLabel(infoBackupTimeline, STRDEF("20181119-152850F"))->backupArchiveStart =
+            STRDEF("000000010000000000000002");
+        infoBackupFormatSet(infoBackupTimeline, REPOSITORY_FORMAT_6);
+        infoBackupSaveFile(infoBackupTimeline, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
+        HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error on info files at different formats");
