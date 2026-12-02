@@ -66,12 +66,17 @@ cmdRestore(void)
             const ManifestData *const data = manifestData(jobData.manifest);
             const InfoArchive *const archiveInfo = infoArchiveRepoIdx(backupData.repoIdx);
 
-            timelineVerify(
-                storageRepoIdx(backupData.repoIdx),
-                strNewFmt("%s-%u", strZ(pgVersionToStr(data->pgVersion)), data->pgId), data->pgVersion,
-                cvtZToUIntBase(strZ(strSubN(data->archiveStart, 0, 8)), 16), pgLsnFromStr(data->lsnStart),
-                cfgOptionStrNull(cfgOptTargetTimeline), cfgOptionSeq(cfgOptType),
-                infoArchiveCipherSpecMap(archiveInfo));
+            // A target timeline equal to the backup timeline is set to current. PostgreSQL requires a history file for a numeric
+            // target timeline other than 1.
+            if (timelineVerify(
+                    storageRepoIdx(backupData.repoIdx),
+                    strNewFmt("%s-%u", strZ(pgVersionToStr(data->pgVersion)), data->pgId), data->pgVersion,
+                    cvtZToUIntBase(strZ(strSubN(data->archiveStart, 0, 8)), 16), pgLsnFromStr(data->lsnStart),
+                    cfgOptionStrNull(cfgOptTargetTimeline), cfgOptionSeq(cfgOptType),
+                    infoArchiveCipherSpecMap(archiveInfo)))
+            {
+                cfgOptionSet(cfgOptTargetTimeline, cfgSourceParam, VARSTRDEF(RECOVERY_TARGET_TIMELINE_CURRENT));
+            }
         }
 
         // Remotes (if any) are no longer needed since the rest of the repository reads will be done by the local processes
