@@ -125,8 +125,9 @@ backupInit(const InfoBackup *const infoBackup)
     {
         const DbGetResult dbInfo = dbGet(backupStandby == CFGOPTVAL_BACKUP_STANDBY_N, true, backupStandby);
 
-        // If backup-standby=skip and a local standby was found, skip the backup entirely. A remote standby is never returned by
-        // dbGet() in this case so the backup proceeds from the primary, or errors when the primary cannot be found.
+        // If backup-standby=skip and a local standby was found, skip the backup entirely. dbGet() stops at the local standby in
+        // this case so clusters on other hosts are not checked. A remote standby is never returned by dbGet() so otherwise the
+        // backup proceeds from the primary, or errors when the primary cannot be found.
         if (backupStandby == CFGOPTVAL_BACKUP_STANDBY_SKIP && dbInfo.standby != NULL)
         {
             // Check that the standby is the cluster configured for this stanza so a misconfiguration is not hidden by the skip
@@ -135,14 +136,7 @@ backupInit(const InfoBackup *const infoBackup)
             checkDbConfig(pgControlStandby.version, dbInfo.standbyIdx, dbInfo.standby, true);
             backupInitPgCheck(pgControlStandby, infoPg);
 
-            if (dbInfo.primary == NULL)
-            {
-                LOG_WARN(
-                    "unable to find primary cluster but local standby cluster found, skipping backup since " CFGOPT_BACKUP_STANDBY
-                    "=skip");
-            }
-            else
-                LOG_WARN("local standby cluster found, skipping backup since " CFGOPT_BACKUP_STANDBY "=skip");
+            LOG_WARN("local standby cluster found, skipping backup since " CFGOPT_BACKUP_STANDBY "=skip");
 
             // Disable auto-expire since no backup was taken
             cfgOptionSet(cfgOptExpireAuto, cfgSourceParam, BOOL_FALSE_VAR);

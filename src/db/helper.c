@@ -64,9 +64,19 @@ dbGet(const bool primaryOnly, const bool primaryRequired, const StringId standby
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
+        // When backup-standby=skip the local clusters are checked first, then the clusters on other hosts
+        const bool skip = standbyRequired == CFGOPTVAL_BACKUP_STANDBY_SKIP;
+        const unsigned int pgTotal = cfgOptionGroupIdxTotal(cfgOptGrpPg);
+
         // Loop through to look for primary and standby (if required)
-        for (unsigned int pgIdx = 0; pgIdx < cfgOptionGroupIdxTotal(cfgOptGrpPg); pgIdx++)
+        for (unsigned int checkIdx = 0; checkIdx < pgTotal * (skip ? 2 : 1); checkIdx++)
         {
+            const unsigned int pgIdx = checkIdx % pgTotal;
+
+            // Check local clusters in the first pass and clusters on other hosts in the second pass
+            if (skip && pgIsLocal(pgIdx) != (checkIdx < pgTotal))
+                continue;
+
             Db *db = NULL;
             bool standby = false;
 
@@ -105,11 +115,16 @@ dbGet(const bool primaryOnly, const bool primaryRequired, const StringId standby
                 {
                     // If a standby has not already been found then assign it. When backup-standby=skip the backup is only skipped
                     // when run on a standby host, so a remote standby is ignored and the primary is required as usual.
-                    if (result.standby == NULL && !primaryOnly &&
-                        (standbyRequired != CFGOPTVAL_BACKUP_STANDBY_SKIP || pgIsLocal(pgIdx)))
+                    if (result.standby == NULL && !primaryOnly && (!skip || pgIsLocal(pgIdx)))
                     {
                         result.standbyIdx = pgIdx;
                         result.standby = db;
+
+                        // When backup-standby=skip and the primary is required, i.e. for backup, the backup will be skipped now
+                        // that a local standby has been found. Stop here since connecting to another host acquires the backup
+                        // lock on that host, which may cause a backup started there to fail.
+                        if (skip && primaryRequired)
+                            break;
                     }
                     // Else close the connection since we don't need it
                     else
@@ -129,8 +144,7 @@ dbGet(const bool primaryOnly, const bool primaryRequired, const StringId standby
         }
 
         // Error if no primary was found, unless a local standby was found and backup-standby=skip since the backup will be skipped
-        if (result.primary == NULL && primaryRequired &&
-            !(standbyRequired == CFGOPTVAL_BACKUP_STANDBY_SKIP && result.standby != NULL))
+        if (result.primary == NULL && primaryRequired && !(skip && result.standby != NULL))
         {
             THROW(
                 DbConnectError,

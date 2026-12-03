@@ -832,16 +832,7 @@ testRun(void)
         TEST_RESULT_VOID(dbFree(result.standby), "free standby");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("backup-standby=skip, remote standby ignored and local standby found");
-
-        static const ProtocolServerHandler testRemoteHandlerList[] =
-        {
-            {.command = PROTOCOL_COMMAND_DB, .open = testDbOpenStandbyProtocol, .processSession = dbQueryProtocol},
-            PROTOCOL_SERVER_HANDLER_OPTION_LIST
-            PROTOCOL_SERVER_HANDLER_STORAGE_REMOTE_LIST
-        };
-
-        hrnProtocolRemoteShimInstall(LSTDEF(testRemoteHandlerList));
+        TEST_TITLE("backup-standby=skip, local standby found so the remote cluster is not checked");
 
         argList = strLstNew();
         hrnCfgArgRawZ(argList, cfgOptStanza, "test1");
@@ -852,18 +843,63 @@ testRun(void)
         hrnCfgArgKeyRawZ(argList, cfgOptPgPort, 2, "5433");
         HRN_CFG_LOAD(cfgCmdBackup, argList);
 
-        // Create control files. Writing to pg1 starts the remote, which must be running before the script below is set.
-        HRN_PG_CONTROL_PUT(storagePgIdxWrite(0), PG_VERSION_18);
+        // Create control file
         HRN_PG_CONTROL_PUT(storagePgIdxWrite(1), PG_VERSION_18);
 
+        // There is no remote to connect to, so a warning would be logged if pg1 were checked
         HRN_PQ_SCRIPT_SET(
             HRN_PQ_SCRIPT_OPEN(2, "dbname='postgres' port=5433", PG_VERSION_18, TEST_PATH "/pg2", true, NULL, NULL),
             HRN_PQ_SCRIPT_CLOSE(2));
 
         TEST_ASSIGN(result, dbGet(false, true, CFGOPTVAL_BACKUP_STANDBY_SKIP), "get local standby");
 
+        TEST_RESULT_BOOL(result.primary == NULL, true, "check primary not found");
         TEST_RESULT_INT(result.standbyIdx, 1, "check standby is the local one");
+        TEST_RESULT_PTR(protocolRemoteGet(protocolStorageTypePg, 0, false), NULL, "check remote not started");
+
         TEST_RESULT_VOID(dbFree(result.standby), "free standby");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("backup-standby=skip, remote standby ignored and local standby found when primary not required");
+
+        static const ProtocolServerHandler testRemoteHandlerList[] =
+        {
+            {.command = PROTOCOL_COMMAND_DB, .open = testDbOpenStandbyProtocol, .processSession = dbQueryProtocol},
+            PROTOCOL_SERVER_HANDLER_OPTION_LIST
+            PROTOCOL_SERVER_HANDLER_STORAGE_REMOTE_LIST
+        };
+
+        hrnProtocolRemoteShimInstall(LSTDEF(testRemoteHandlerList));
+
+        // Create control file. Writing to pg1 starts the remote, which must be running before the script below is set.
+        HRN_PG_CONTROL_PUT(storagePgIdxWrite(0), PG_VERSION_18);
+
+        HRN_PQ_SCRIPT_SET(
+            HRN_PQ_SCRIPT_OPEN(2, "dbname='postgres' port=5433", PG_VERSION_18, TEST_PATH "/pg2", true, NULL, NULL),
+            HRN_PQ_SCRIPT_CLOSE(2));
+
+        TEST_ASSIGN(result, dbGet(false, false, CFGOPTVAL_BACKUP_STANDBY_SKIP), "get local standby");
+
+        TEST_RESULT_BOOL(result.primary == NULL, true, "check primary not found");
+        TEST_RESULT_INT(result.standbyIdx, 1, "check standby is the local one");
+        TEST_RESULT_BOOL(protocolRemoteGet(protocolStorageTypePg, 0, false) != NULL, true, "check remote started");
+
+        TEST_RESULT_VOID(dbFree(result.standby), "free standby");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("backup-standby=skip, remote standby ignored and local primary found");
+
+        HRN_PQ_SCRIPT_SET(
+            HRN_PQ_SCRIPT_OPEN(2, "dbname='postgres' port=5433", PG_VERSION_18, TEST_PATH "/pg2", false, NULL, NULL),
+            HRN_PQ_SCRIPT_CLOSE(2));
+
+        TEST_ASSIGN(result, dbGet(false, true, CFGOPTVAL_BACKUP_STANDBY_SKIP), "get local primary");
+
+        TEST_RESULT_INT(result.primaryIdx, 1, "check primary is the local one");
+        TEST_RESULT_BOOL(result.primary != NULL, true, "check primary found");
+        TEST_RESULT_BOOL(result.standby == NULL, true, "check standby not found");
+
+        TEST_RESULT_VOID(dbFree(result.primary), "free primary");
 
         hrnProtocolRemoteShimUninstall();
     }

@@ -3085,7 +3085,7 @@ testRun(void)
         }
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("online 10 backup-standby=skip exits without a backup when no primary is found");
+        TEST_TITLE("online 10 backup-standby=skip exits without a backup when the primary is not available");
 
         {
             // Load options
@@ -3114,8 +3114,7 @@ testRun(void)
 
             TEST_RESULT_LOG(
                 "P00   WARN: unable to check pg1: [DbConnectError] unable to connect to 'dbname='postgres' port=5432': error\n"
-                "P00   WARN: unable to find primary cluster but local standby cluster found, skipping backup since"
-                " backup-standby=skip");
+                "P00   WARN: local standby cluster found, skipping backup since backup-standby=skip");
 
             TEST_RESULT_BOOL(cfgOptionBool(cfgOptExpireAuto), false, "expire-auto disabled since backup was skipped");
 
