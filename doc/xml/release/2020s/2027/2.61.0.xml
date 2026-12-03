@@ -37,6 +37,19 @@
 
                 <p>Each wait for the server restarted the timeout and any packet from the server ended the wait. When the server stopped responding but still sent keepalives more often than <br-option>io-timeout</br-option> an operation such as a file write or remove could wait indefinitely. The timeout now limits how long an operation can wait without making progress. A directory read that timed out or failed ended the list without an error and now reports the error.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2935"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="stefan.fercot"/>
+                    <release-item-contributor id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>restore</cmd> when <br-option>target-timeline</br-option> is the timeline of the backup.</p>
+
+                <p><postgres/> requires a history file for a numeric <setting>recovery_target_timeline</setting> other than 1. <cmd>restore</cmd> did not check for the history file when the target timeline was the timeline of the backup. When the history file had been expired the restore succeeded but <postgres/> failed to start. A target timeline equal to the timeline of the backup is now set to <id>current</id>.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>
