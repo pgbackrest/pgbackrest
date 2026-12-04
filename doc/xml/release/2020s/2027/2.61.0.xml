@@ -14,7 +14,7 @@
                     <release-item-contributor id="david.steele"/>
                     <release-item-reviewer id="douglas.j.hunley"/>
                     <release-item-reviewer id="stefan.fercot"/>
-                    <release-item-ideator id="jorge.b"/>
+                    <release-item-reviewer id="jorge.b"/>
                 </release-item-contributor-list>
 
                 <p>Fix async <cmd>archive-push</cmd> not pushing to healthy repositories after a repository error.</p>
