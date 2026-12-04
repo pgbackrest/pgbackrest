@@ -44,6 +44,8 @@
                 <release-item-contributor-list>
                     <release-item-ideator id="stefan.fercot"/>
                     <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
                 </release-item-contributor-list>
 
                 <p>Fix <cmd>restore</cmd> when <br-option>target-timeline</br-option> is the timeline of the backup.</p>
