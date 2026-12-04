@@ -2838,6 +2838,8 @@
 
                         <text>
                             <p>See <setting>recovery_target_timeline</setting> in the <postgres/> docs for more information.</p>
+
+                            <p>A target timeline equal to the timeline of the backup is set to <id>current</id>. <postgres/> requires a history file for a numeric target timeline other than 1 and <cmd>expire</cmd> removes the history file of the timeline of the oldest backup. When <setting>recovery_target_timeline</setting> is set outside of this option use <id>current</id> rather than the timeline of the backup, or leave it unset for <postgres/> &lt; 12.</p>
                         </text>
 
                         <example>3</example>
