@@ -2081,36 +2081,36 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("timelineVerify()");
 
-        TEST_RESULT_VOID(
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_11, 1, 0xA1, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow current timeline because of version");
-        TEST_RESULT_VOID(
+            false, "follow current timeline because of version");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_11, 1, 0xA1, STRDEF("latest"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow latest timeline as requested");
-        TEST_RESULT_VOID(
+            false, "follow latest timeline as requested");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 1, 0xA1, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow latest timeline because of version");
-        TEST_RESULT_VOID(
+            false, "follow latest timeline because of version");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 1, 0xA1, STRDEF("current"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow current timeline as requested");
-        TEST_RESULT_VOID(
+            false, "follow current timeline as requested");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 1, 0xA1, STRDEF("1"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow requested timeline (same as current)");
-        TEST_RESULT_VOID(
+            true, "follow requested timeline (same as current)");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 0x10, 0xA1, STRDEF("0x10"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow requested hex timeline (same as current)");
+            true, "follow requested hex timeline (same as current)");
         TEST_ERROR(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 0x10, 0xA1, STRDEF("bogus"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
@@ -2131,26 +2131,26 @@ testRun(void)
             "# comment\n"
             "8\t0/4000000\tcomment\n"
             "9\t0/5000000\tcomment\n");
-        TEST_RESULT_VOID(
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 10, 0x4FFFFFF, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow current timeline");
-        TEST_RESULT_VOID(
+            false, "follow current timeline");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x4FFFFFF, NULL, CFGOPTVAL_RESTORE_TYPE_IMMEDIATE,
                 cipherSpecMapNew()),
-            "follow current timeline (based on type immediate)");
-        TEST_RESULT_VOID(
+            false, "follow current timeline (based on type immediate)");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x4FFFFFF, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow latest timeline");
-        TEST_RESULT_VOID(
+            false, "follow latest timeline");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x4FFFFFF, STRDEF("10"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "target timeline found");
+            false, "target timeline found");
         TEST_ERROR(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x6000000, STRDEF("10"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
@@ -2263,7 +2263,11 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptSet, "20161219-212741F");
         hrnCfgArgKeyRawStrId(argList, cfgOptRepoCipherType, 2, cipherTypeAes256Cbc);
         hrnCfgEnvKeyRawZ(cfgOptRepoCipherPass, 2, TEST_CIPHER_PASS);
-        HRN_CFG_LOAD(cfgCmdRestore, argList);
+
+        // Target timeline equal to the backup timeline
+        StringList *const argListTimeline = strLstDup(argList);
+        hrnCfgArgRawZ(argListTimeline, cfgOptTargetTimeline, "1");
+        HRN_CFG_LOAD(cfgCmdRestore, argListTimeline);
 
         #define TEST_LABEL                                          "20161219-212741F"
         #define TEST_PGDATA                                         MANIFEST_TARGET_PGDATA "/"
@@ -2380,6 +2384,8 @@ testRun(void)
                 "P00 DETAIL: sync path '" TEST_PATH "/pg/global'\n"
                 "P00   INFO: restore size = 3B, file total = 1",
                 TEST_PATH, TEST_PATH, TEST_PATH, TEST_PATH));
+
+        TEST_RESULT_STR_Z(cfgOptionStr(cfgOptTargetTimeline), "current", "target timeline is current");
 
         // Remove recovery.conf before file comparison since it will have a new timestamp. Make sure it existed, though.
         HRN_STORAGE_REMOVE(storagePgWrite(), PG_FILE_RECOVERYCONF, .errorOnMissing = true);
