@@ -3040,7 +3040,7 @@ testRun(void)
         TEST_RESULT_STR_Z(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive)), "4", "current key kept");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("archive keys removed in dry-run mode skip history files that would be removed");
+        TEST_TITLE("archive keys removed in dry-run mode skip archive paths and history files that would be removed");
 
         // The retention backup is on timeline 3 and the history file of timeline 2 is encrypted with key 1
         InfoBackup *const infoBackupTimeline = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
@@ -3052,10 +3052,14 @@ testRun(void)
         TEST_ARCHIVE_INFO_KEY_PUT(archiveKeyList, "4");
         HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", "PGBR006K\x01" "1");
 
+        // The archive path of an archive id with no retained backup has a history file encrypted with key 1
+        HRN_STORAGE_PUT_Z(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/9.4-1/00000002.history", "PGBR006K\x01" "1");
+
         HRN_CFG_LOAD(cfgCmdExpire, argListDryRun);
 
         TEST_RESULT_VOID(cmdExpire(), "expire");
         TEST_RESULT_LOG(
+            "P00   INFO: [DRY-RUN] repo2: remove archive path " TEST_PATH "/repo2/archive/db/9.4-1\n"
             "P00 DETAIL: [DRY-RUN] repo2: 12-2 archive retention on backup 20181119-152850F, start = 000000030000000000000002\n"
             "P00 DETAIL: [DRY-RUN] repo2: 12-2 remove archive path 0000000100000000\n"
             "P00   INFO: [DRY-RUN] repo2: 12-2 remove archive, start = 0000000100000000, stop = 0000000100000000\n"
@@ -3067,6 +3071,8 @@ testRun(void)
         TEST_ARCHIVE_KEY_TOTAL(5);
         TEST_STORAGE_EXISTS(
             storageRepoIdx(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history", .comment = "history file not removed");
+        TEST_STORAGE_EXISTS(
+            storageRepoIdx(1), STORAGE_REPO_ARCHIVE "/9.4-1/00000002.history", .comment = "archive path not removed");
 
         HRN_CFG_LOAD(cfgCmdExpire, argList);
 
@@ -3075,6 +3081,7 @@ testRun(void)
         infoBackupFormatSet(infoBackupTimeline, REPOSITORY_FORMAT_6);
         infoBackupSaveFile(infoBackupTimeline, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
         HRN_STORAGE_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/12-2/00000002.history");
+        HRN_STORAGE_PATH_REMOVE(storageRepoIdxWrite(1), STORAGE_REPO_ARCHIVE "/9.4-1", .recurse = true);
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error on info files at different formats");

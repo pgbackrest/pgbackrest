@@ -575,23 +575,23 @@ expireArchiveId(
 }
 
 /***********************************************************************************************************************************
-Process archive retention. Returns true when all retained WAL is newer than the oldest retained backup. History files removed, or
-that would be removed in dry-run mode, are added to historyRemoveList.
+Process archive retention. Returns true when all retained WAL is newer than the oldest retained backup. Archive paths and history
+files removed, or that would be removed in dry-run mode, are added to archiveRemoveList.
 ***********************************************************************************************************************************/
 static bool
 removeExpiredArchive(
-    const InfoBackup *const infoBackup, const bool timeBasedFullRetention, StringList *const historyRemoveList,
+    const InfoBackup *const infoBackup, const bool timeBasedFullRetention, StringList *const archiveRemoveList,
     const unsigned int repoIdx)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
         FUNCTION_LOG_PARAM(INFO_BACKUP, infoBackup);
         FUNCTION_LOG_PARAM(BOOL, timeBasedFullRetention);
-        FUNCTION_LOG_PARAM(STRING_LIST, historyRemoveList);
+        FUNCTION_LOG_PARAM(STRING_LIST, archiveRemoveList);
         FUNCTION_LOG_PARAM(UINT, repoIdx);
     FUNCTION_LOG_END();
 
     ASSERT(infoBackup != NULL);
-    ASSERT(historyRemoveList != NULL);
+    ASSERT(archiveRemoveList != NULL);
 
     bool result = false;
 
@@ -760,6 +760,8 @@ removeExpiredArchive(
                                 // Execute the real expiration and deletion only if the dry-run option is disabled
                                 if (!cfgOptionValid(cfgOptDryRun) || !cfgOptionBool(cfgOptDryRun))
                                     storagePathRemoveP(storageRepoIdxWrite(repoIdx), fullPath, .recurse = true);
+
+                                strLstAdd(archiveRemoveList, strNewFmt(STORAGE_REPO_ARCHIVE "/%s", strZ(archiveId)));
                             }
 
                             // Continue to next directory
@@ -912,7 +914,7 @@ removeExpiredArchive(
                                         strZ(archiveId), strZ(historyFile));
 
                                     strLstAdd(
-                                        historyRemoveList,
+                                        archiveRemoveList,
                                         strNewFmt(STORAGE_REPO_ARCHIVE "/%s/%s", strZ(archiveId), strZ(historyFile)));
                                 }
                             }
@@ -1114,24 +1116,24 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
 /***********************************************************************************************************************************
 Remove archive keys not used by retained files and rotate the archive key when it is older than the rotation period. A key is
 removed when a newer key was added at least EXPIRE_ARCHIVE_KEY_GRACE before the oldest retained backup started and the key is older
-than every key that encrypts a retained history file. History files in historyRemoveList are not retained. Keys are only removed
-when keyRemove is true.
+than every key that encrypts a retained history file. Archive paths and history files in archiveRemoveList are not retained. Keys
+are only removed when keyRemove is true.
 ***********************************************************************************************************************************/
 #define EXPIRE_ARCHIVE_KEY_GRACE                                    (30 * SEC_PER_DAY)
 
 static void
 expireArchiveCipher(
-    const InfoBackup *const infoBackup, const bool keyRemove, const StringList *const historyRemoveList, const unsigned int repoIdx)
+    const InfoBackup *const infoBackup, const bool keyRemove, const StringList *const archiveRemoveList, const unsigned int repoIdx)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
         FUNCTION_LOG_PARAM(INFO_BACKUP, infoBackup);
         FUNCTION_LOG_PARAM(BOOL, keyRemove);
-        FUNCTION_LOG_PARAM(STRING_LIST, historyRemoveList);
+        FUNCTION_LOG_PARAM(STRING_LIST, archiveRemoveList);
         FUNCTION_LOG_PARAM(UINT, repoIdx);
     FUNCTION_LOG_END();
 
     ASSERT(infoBackup != NULL);
-    ASSERT(historyRemoveList != NULL);
+    ASSERT(archiveRemoveList != NULL);
     ASSERT(!keyRemove || infoBackupDataTotal(infoBackup) > 0);
 
     MEM_CONTEXT_TEMP_BEGIN()
@@ -1171,6 +1173,11 @@ expireArchiveCipher(
                 {
                     const String *const archivePath = strNewFmt(
                         STORAGE_REPO_ARCHIVE "/%s", strZ(strLstGet(archiveIdList, archiveIdx)));
+
+                    // Skip an archive path removed by archive retention. In dry-run mode it is still on disk.
+                    if (strLstExists(archiveRemoveList, archivePath))
+                        continue;
+
                     const StringList *const historyList = strLstSort(
                         storageListP(storageRepoIdx(repoIdx), archivePath, .expression = WAL_TIMELINE_HISTORY_REGEXP_STR),
                         sortOrderAsc);
@@ -1181,7 +1188,7 @@ expireArchiveCipher(
                             "%s/%s", strZ(archivePath), strZ(strLstGet(historyList, historyIdx)));
 
                         // Skip a history file removed by archive retention. In dry-run mode it is still on disk.
-                        if (strLstExists(historyRemoveList, historyFile))
+                        if (strLstExists(archiveRemoveList, historyFile))
                             continue;
 
                         // Read only as much of the file as the header requires. Keep every key when the key id cannot be read.
@@ -1416,12 +1423,12 @@ cmdExpire(void)
 
                 // Remove all files on disk that are now expired
                 removeExpiredBackup(infoBackup, adhocBackupLabel, repoIdx);
-                StringList *const historyRemoveList = strLstNew();
-                const bool archiveNewer = removeExpiredArchive(infoBackup, timeBasedFullRetention, historyRemoveList, repoIdx);
+                StringList *const archiveRemoveList = strLstNew();
+                const bool archiveNewer = removeExpiredArchive(infoBackup, timeBasedFullRetention, archiveRemoveList, repoIdx);
                 removeExpiredHistory(infoBackup, repoIdx);
 
                 // Remove archive keys when all retained WAL is newer than the oldest retained backup and rotate the archive key
-                expireArchiveCipher(infoBackup, archiveNewer, historyRemoveList, repoIdx);
+                expireArchiveCipher(infoBackup, archiveNewer, archiveRemoveList, repoIdx);
 
                 // Check the oldest retained backup for page checksum errors and issue a warning if any
                 if (infoBackupDataTotal(infoBackup) > 0)
