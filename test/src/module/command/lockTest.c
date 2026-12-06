@@ -95,7 +95,8 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptStanza, "test");
         hrnCfgArgRawZ(argList, cfgOptPgPath, "/pg1");
         hrnCfgArgRawZ(argList, cfgOptLockPath, TEST_PATH);
-        hrnCfgArgRawZ(argList, cfgOptRepoPath, TEST_PATH "/repo");
+        hrnCfgArgKeyRawZ(argList, cfgOptRepoPath, 1, TEST_PATH "/repo");
+        hrnCfgArgKeyRawZ(argList, cfgOptRepoPath, 2, TEST_PATH "/repo2");
         HRN_CFG_LOAD(cfgCmdArchiveGet, argList, .noStd = true);
 
         TEST_RESULT_BOOL(cmdLockOwn(), false, "no lock is not our own");
@@ -111,7 +112,7 @@ testRun(void)
             HRN_FORK_CHILD_BEGIN()
             {
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-dededede"));
-                TEST_RESULT_VOID(cmdLockAcquireP(.returnOnNoLock = true), "acquire lock in child");
+                TEST_RESULT_BOOL(lockAcquireP(STRDEF("test-archive-2.lock")), true, "acquire repo2 lock in child");
 
                 // Notify parent that lock has been acquired
                 HRN_FORK_CHILD_NOTIFY_PUT();
@@ -119,7 +120,7 @@ testRun(void)
                 // Wait for parent to allow release lock
                 HRN_FORK_CHILD_NOTIFY_GET();
 
-                cmdLockReleaseP();
+                lockReleaseP();
             }
             HRN_FORK_CHILD_END();
 
@@ -129,6 +130,11 @@ testRun(void)
                 HRN_FORK_PARENT_NOTIFY_GET(0);
 
                 TEST_RESULT_BOOL(cmdLockOwn(), false, "lock from another exec id is not our own");
+
+                // The repo1 lock is released when the repo2 lock cannot be acquired
+                TEST_RESULT_BOOL(cmdLockAcquireP(.returnOnNoLock = true), false, "no lock when repo2 lock is held");
+                TEST_RESULT_BOOL(cmdLockAcquireP(.returnOnNoLock = true), false, "no lock on retry");
+                TEST_STORAGE_LIST(storageTest, NULL, "test-archive-2.lock\n", .comment = "check repo1 lock file does not exist");
 
                 // Notify child to release lock
                 HRN_FORK_PARENT_NOTIFY_PUT(0);
