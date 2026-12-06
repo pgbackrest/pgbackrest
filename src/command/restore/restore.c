@@ -268,7 +268,9 @@ cmdRestore(void)
         }
         else
 #endif
-        restorePathSync(jobData.manifest);
+        {
+            restorePathSync(jobData.manifest);
+        }
 
         // Rename pg_control to remove the temp extension. This is done last to prevent a partially restored (or unsynced) cluster
         // from being started.
