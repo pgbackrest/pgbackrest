@@ -51,7 +51,7 @@ restorePathSync(const Manifest *const manifest)
 
             // Skip the pg_tblspc path because it only maps to the manifest. We should remove this in a future release but not
             // much can be done about it for now.
-            if (strEqZ(manifestName, MANIFEST_TARGET_PGTBLSPC))
+            if (strEq(manifestName, MANIFEST_TARGET_PGTBLSPC_STR))
                 continue;
 
             // We'll sync global after pg_control is written
