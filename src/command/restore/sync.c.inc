@@ -22,7 +22,6 @@ typedef struct RestoreSyncFileSystem
 typedef struct RestoreSync
 {
     List *fileSystemList;                                           // One descriptor per filesystem
-    int pendingFd;                                                  // Descriptor being added to the list
 } RestoreSync;
 
 /***********************************************************************************************************************************
@@ -37,17 +36,19 @@ restoreSyncFreeResource(void *const data)
         FUNCTION_TEST_PARAM_P(VOID, this);
     FUNCTION_TEST_END();
 
-    if (this->pendingFd != -1)
-        (void)close(this->pendingFd);
-
     for (unsigned int fileSystemIdx = 0; fileSystemIdx < lstSize(this->fileSystemList); fileSystemIdx++)
-        (void)close(((RestoreSyncFileSystem *)lstGet(this->fileSystemList, fileSystemIdx))->fd);
+    {
+        const RestoreSyncFileSystem *const fileSystem = lstGet(this->fileSystemList, fileSystemIdx);
+
+        if (fileSystem->fd != -1)
+            (void)close(fileSystem->fd);
+    }
 
     FUNCTION_TEST_RETURN_VOID();
 }
 
 /***********************************************************************************************************************************
-Retain a descriptor for the filesystem containing a path. The descriptor is closed when a descriptor for the filesystem is already
+Retain a descriptor for the filesystem containing a path. No descriptor is opened when a descriptor for the filesystem is already
 retained.
 ***********************************************************************************************************************************/
 static void
@@ -61,12 +62,8 @@ restoreSyncPathAdd(RestoreSync *const this, const String *const path)
     ASSERT(this != NULL);
     ASSERT(path != NULL);
 
-    this->pendingFd = open(strZ(path), O_RDONLY | O_CLOEXEC | O_DIRECTORY, 0);
-    THROW_ON_SYS_ERROR_FMT(this->pendingFd == -1, PathOpenError, "unable to open path '%s' for synchronization", strZ(path));
-
     struct stat info;
-    THROW_ON_SYS_ERROR_FMT(
-        fstat(this->pendingFd, &info) == -1, FileInfoError, "unable to get info for path '%s'", strZ(path));
+    THROW_ON_SYS_ERROR_FMT(stat(strZ(path), &info) == -1, FileInfoError, "unable to get info for path '%s'", strZ(path));
 
     bool found = false;
 
@@ -79,22 +76,19 @@ restoreSyncPathAdd(RestoreSync *const this, const String *const path)
         }
     }
 
-    if (found)
+    if (!found)
     {
-        const int fd = this->pendingFd;
-        this->pendingFd = -1;
-        THROW_ON_SYS_ERROR_FMT(close(fd) == -1, FileCloseError, "unable to close path '%s'", strZ(path));
-    }
-    else
-    {
+        RestoreSyncFileSystem *fileSystem;
+
         MEM_CONTEXT_OBJ_BEGIN(this->fileSystemList)
         {
-            lstAdd(
-                this->fileSystemList, &(RestoreSyncFileSystem){.device = info.st_dev, .fd = this->pendingFd, .path = strDup(path)});
+            fileSystem = lstAdd(
+                this->fileSystemList, &(RestoreSyncFileSystem){.device = info.st_dev, .fd = -1, .path = strDup(path)});
         }
         MEM_CONTEXT_OBJ_END();
 
-        this->pendingFd = -1;
+        fileSystem->fd = open(strZ(path), O_RDONLY | O_CLOEXEC | O_DIRECTORY, 0);
+        THROW_ON_SYS_ERROR_FMT(fileSystem->fd == -1, PathOpenError, "unable to open path '%s' for synchronization", strZ(path));
     }
 
     FUNCTION_LOG_RETURN_VOID();
@@ -114,7 +108,7 @@ restoreSyncNew(const Manifest *const manifest)
 
     OBJ_NEW_BEGIN(RestoreSync, .childQty = MEM_CONTEXT_QTY_MAX, .callbackQty = 1)
     {
-        *this = (RestoreSync){.fileSystemList = lstNewP(sizeof(RestoreSyncFileSystem)), .pendingFd = -1};
+        *this = (RestoreSync){.fileSystemList = lstNewP(sizeof(RestoreSyncFileSystem))};
         memContextCallbackSet(objMemContext(this), restoreSyncFreeResource, this);
 
         // Manifest paths include the data directory, tablespaces, path links, and directly mounted paths, e.g. pg_wal

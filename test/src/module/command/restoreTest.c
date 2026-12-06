@@ -2282,17 +2282,15 @@ testRun(void)
         lstSort(manifest->pub.pathList, sortOrderAsc);
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpStat, .path = "/pg", .device = 1},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_wal", .device = 2},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
-            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 2},
-            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_xact", .fd = 92},
-            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 92},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_xact", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_tblspc/16384", .device = 3},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_tblspc/16384", .fd = 93},
-            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 3},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_tblspc/16384/PG_17_202406281", .device = 4},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_tblspc/16384/PG_17_202406281", .fd = 94},
-            {.op = hrnRestoreSyncOpStat, .fd = 94, .device = 4},
             {.op = hrnRestoreSyncOpSync, .fd = 90},
             {.op = hrnRestoreSyncOpSync, .fd = 91},
             {.op = hrnRestoreSyncOpSync, .fd = 93},
@@ -2320,8 +2318,9 @@ testRun(void)
         HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_data/pg_wal");
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpStat, .path = "/pg", .device = 1},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_wal", .device = 2},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .errNo = EMFILE},
             {.op = hrnRestoreSyncOpClose, .fd = 90});
         TEST_ERROR_FMT(
@@ -2330,38 +2329,25 @@ testRun(void)
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("fstat and close failure");
+        TEST_TITLE("stat failure");
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpStat, .path = "/pg", .device = 1},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .errNo = EIO},
-            {.op = hrnRestoreSyncOpClose, .fd = 90, .errNo = EBADF});
-        TEST_ERROR_FMT(
-            restoreSyncNew(manifest), FileInfoError, "unable to get info for path '/pg': [%d] %s", EIO, strerror(EIO));
-        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
-
-        // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("duplicate close failure");
-
-        HRN_RESTORE_SYNC_SCRIPT_SET(
-            {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
-            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
-            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 91, .errNo = EIO},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_wal", .errNo = EIO},
             {.op = hrnRestoreSyncOpClose, .fd = 90});
         TEST_ERROR_FMT(
-            restoreSyncNew(manifest), FileCloseError, "unable to close path '/pg/pg_wal': [%d] %s", EIO, strerror(EIO));
+            restoreSyncNew(manifest), FileInfoError, "unable to get info for path '/pg/pg_wal': [%d] %s", EIO, strerror(EIO));
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("sync failure");
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpStat, .path = "/pg", .device = 1},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = "/pg/pg_wal", .device = 2},
             {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
-            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 2},
             {.op = hrnRestoreSyncOpSync, .fd = 90},
             {.op = hrnRestoreSyncOpSync, .fd = 91, .errNo = ENOSPC},
             {.op = hrnRestoreSyncOpClose, .fd = 90},
@@ -3774,17 +3760,11 @@ testRun(void)
         hrnCfgArgRawStrId(syncArgList, cfgOptRestoreSyncMethod, CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS);
         HRN_CFG_LOAD(cfgCmdRestore, syncArgList);
         HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg", .device = 1},
             {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 92},
-            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 92},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 93},
-            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 93},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 94},
-            {.op = hrnRestoreSyncOpStat, .fd = 94, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 94},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/base", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/base/1", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/global", .device = 1},
             {.op = hrnRestoreSyncOpClose, .fd = 90});
         TEST_ERROR(hrnCmdRestore(), CryptoError, "raised from local-1 shim protocol: cipher header missing");
         TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "worker failure closes the guard without a filesystem barrier");
@@ -3857,17 +3837,11 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdRestore, argList);
 
         HRN_RESTORE_SYNC_SCRIPT_SET(
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90, .callback = testRestoreSyncBeforeWrite},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 92},
-            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 92},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 93},
-            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 93},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 94},
-            {.op = hrnRestoreSyncOpStat, .fd = 94, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 94},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg", .device = 1, .callback = testRestoreSyncBeforeWrite},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/base", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/base/1", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/global", .device = 1},
             {.op = hrnRestoreSyncOpSync, .fd = 90, .errNo = EIO, .callback = testRestoreSyncBeforePublish},
             {.op = hrnRestoreSyncOpClose, .fd = 90});
         TEST_ERROR_FMT(
@@ -3886,17 +3860,11 @@ testRun(void)
 
         HRN_CFG_LOAD(cfgCmdRestore, argList);
         HRN_RESTORE_SYNC_SCRIPT_SET(
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90, .callback = testRestoreSyncBeforeWrite},
-            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 92},
-            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 92},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 93},
-            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 93},
-            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 94},
-            {.op = hrnRestoreSyncOpStat, .fd = 94, .device = 1},
-            {.op = hrnRestoreSyncOpClose, .fd = 94},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg", .device = 1, .callback = testRestoreSyncBeforeWrite},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/base", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/base/1", .device = 1},
+            {.op = hrnRestoreSyncOpStat, .path = TEST_PATH "/pg/global", .device = 1},
             {.op = hrnRestoreSyncOpSync, .fd = 90, .callback = testRestoreSyncBeforePublish},
             {.op = hrnRestoreSyncOpClose, .fd = 90, .callback = testRestoreSyncBeforePublish});
         TEST_RESULT_VOID(hrnCmdRestore(), "delta restore with one filesystem barrier");

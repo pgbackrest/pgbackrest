@@ -116,7 +116,7 @@ hrnRestoreSyncScriptNext(const HrnRestoreSyncOp op, const int fd, const char *co
 
     CHECK_FMT(AssertError, script->op == op, "expected restore filesystem operation %u but got %u", script->op, op);
 
-    if (op == hrnRestoreSyncOpOpen)
+    if (op == hrnRestoreSyncOpOpen || op == hrnRestoreSyncOpStat)
     {
         CHECK_FMT(
             AssertError, strcmp(script->path, path) == 0, "expected restore filesystem path '%s' but got '%s'", script->path, path);
@@ -143,12 +143,12 @@ hrnRestoreSyncOpen(const char *const path, const int flags, const mode_t mode)
 }
 
 static int
-hrnRestoreSyncStat(const int fd, struct stat *const info)
+hrnRestoreSyncStat(const char *const path, struct stat *const info)
 {
     if (!hrnRestoreSyncLocal.installed)
-        return fstat(fd, info);
+        return stat(path, info);
 
-    const HrnRestoreSyncScript *const script = hrnRestoreSyncScriptNext(hrnRestoreSyncOpStat, fd, NULL);
+    const HrnRestoreSyncScript *const script = hrnRestoreSyncScriptNext(hrnRestoreSyncOpStat, -1, path);
     *info = (struct stat){.st_dev = script->device, .st_mode = S_IFDIR | 0700};
     return script->errNo == 0 ? 0 : -1;
 }
@@ -207,7 +207,7 @@ hrnRestoreSyncScriptClear(void)
 }
 
 #define open(...)                                                  hrnRestoreSyncOpen(__VA_ARGS__)
-#define fstat(...)                                                 hrnRestoreSyncStat(__VA_ARGS__)
+#define stat(...)                                                  hrnRestoreSyncStat(__VA_ARGS__)
 #define syncfs(...)                                                hrnRestoreSync(__VA_ARGS__)
 #define close(...)                                                 hrnRestoreSyncClose(__VA_ARGS__)
 
@@ -224,7 +224,7 @@ Shim modules with storageNewWrite() and filesystem calls replaced
 
 #ifdef HAVE_SYNCFS
 #undef open
-#undef fstat
+#undef stat
 #undef syncfs
 #undef close
 #endif
