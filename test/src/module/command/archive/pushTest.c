@@ -1531,6 +1531,38 @@ testRun(void)
 
         TEST_STORAGE_LIST(storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT, "global.error\n", .comment = "check status files");
 
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("error when the newest skipped WAL segment has a different checksum");
+
+        HRN_STORAGE_PATH_REMOVE(storagePgWrite(), "pg_wal/archive_status", .recurse = true);
+
+        for (unsigned int walIdx = 4; walIdx <= 6; walIdx++)
+            HRN_STORAGE_PUT_EMPTY(storagePgWrite(), zNewFmt("pg_wal/archive_status/00000001000000010000000%u.ready", walIdx));
+
+        // The newest skipped WAL file is a backup history file after WAL 6
+        HRN_STORAGE_PUT_Z(storagePgWrite(), "pg_wal/000000010000000100000006.00000028.backup", "BACKUP");
+        HRN_STORAGE_PUT_EMPTY(storagePgWrite(), "pg_wal/archive_status/000000010000000100000006.00000028.backup.ready");
+        HRN_STORAGE_PUT_Z(
+            storageTest, "repo3/archive/test/18-1/0000000100000001/000000010000000100000006.00000028.backup", "BACKUP");
+
+        // Replace WAL 6 in repo3 with a different checksum
+        HRN_STORAGE_REMOVE(
+            storageTest, zNewFmt("repo3/archive/test/18-1/0000000100000001/000000010000000100000006-%s", walBufferBatchSha1));
+        HRN_STORAGE_PUT_EMPTY(
+            storageTest,
+            "repo3/archive/test/18-1/0000000100000001/000000010000000100000006-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+
+        TEST_ERROR(
+            cmdArchivePushAsync(), ArchiveDuplicateError,
+            "WAL file '000000010000000100000006' already exists in the repo3 archive with a different checksum");
+        TEST_RESULT_LOG(
+            "P00   INFO: push 4 WAL file(s) to archive: 000000010000000100000004...000000010000000100000006.00000028.backup");
+
+        TEST_STORAGE_GET(
+            storageSpool(), STORAGE_SPOOL_ARCHIVE_OUT "/global.error",
+            "45\nWAL file '000000010000000100000006' already exists in the repo3 archive with a different checksum",
+            .comment = "check global.error");
+
         // Restore the repo mode so later tests can write
         HRN_STORAGE_MODE(storageTest, "repo/archive/test/18-1/0000000100000001");
 

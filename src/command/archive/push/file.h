@@ -13,6 +13,8 @@ Archive Push File
 Constants for log messages that are used multiple times to keep them consistent
 ***********************************************************************************************************************************/
 #define ARCHIVE_PUSH_ERROR_MSG                                      CFGCMD_ARCHIVE_PUSH " command encountered error(s):\n%s"
+#define ARCHIVE_PUSH_DUPLICATE_MSG                                                                                                 \
+    "WAL file '%s' already exists in the %s archive with a different checksum"
 
 /***********************************************************************************************************************************
 Structure to hold information for each repository the archive file will be pushed to. An array of these must be passed to
@@ -42,6 +44,9 @@ typedef struct ArchivePushFileResult
     String *error;                                                  // Prior errors and repo errors, NULL when there are none
     List *repoErrorList;                                            // Errors from repos that failed (ArchivePushFileRepoError)
 } ArchivePushFileResult;
+
+// Get the checksum of a WAL segment
+FN_EXTERN String *archivePushFileChecksum(const String *walSource);
 
 // Copy a file from the source to the archive
 FN_EXTERN ArchivePushFileResult archivePushFile(

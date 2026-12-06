@@ -15,6 +15,7 @@ Archive Push Command
 #include "command/control/common.h"
 #include "command/lock.h"
 #include "common/compress/helper.h"
+#include "common/crypto/hash.h"
 #include "common/debug.h"
 #include "common/log.h"
 #include "common/memContext.h"
@@ -474,9 +475,10 @@ typedef struct ArchivePushAsyncData
     bool errorFound;                                                // Stop scheduling jobs when a job errored or no repos remain
 } ArchivePushAsyncData;
 
-// Is the WAL file already in all remaining repos?
-static bool
-archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const walFindList, const String *const walFile)
+// Find the WAL file in all remaining repos. Return the WAL segment file found in each repo, an empty list when the WAL file is not
+// a segment, or NULL when the WAL file is missing from a repo.
+static StringList *
+archivePushAsyncFind(const List *const repoList, WalSegmentFind *const *const walFindList, const String *const walFile)
 {
     FUNCTION_TEST_BEGIN();
         FUNCTION_TEST_PARAM(LIST, repoList);
@@ -486,11 +488,14 @@ archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const 
 
     ASSERT(!lstEmpty(repoList));
 
-    bool result = true;
+    StringList *result = NULL;
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
-        for (unsigned int repoListIdx = 0; result && repoListIdx < lstSize(repoList); repoListIdx++)
+        StringList *const fileList = strLstNew();
+        bool found = true;
+
+        for (unsigned int repoListIdx = 0; found && repoListIdx < lstSize(repoList); repoListIdx++)
         {
             const ArchivePushFileRepoData *const repoData = lstGet(repoList, repoListIdx);
 
@@ -498,10 +503,17 @@ archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const 
             {
                 // Find a WAL segment by prefix and any other file by name
                 if (walIsSegment(walFile))
-                    result = walSegmentFind(walFindList[repoListIdx], walFile) != NULL;
+                {
+                    const String *const walSegmentFile = walSegmentFind(walFindList[repoListIdx], walFile);
+
+                    if (walSegmentFile == NULL)
+                        found = false;
+                    else
+                        strLstAdd(fileList, walSegmentFile);
+                }
                 else
                 {
-                    result = storageExistsP(
+                    found = storageExistsP(
                         storageRepoIdx(repoData->repoIdx),
                         strNewFmt(STORAGE_REPO_ARCHIVE "/%s/%s", strZ(repoData->archiveId), strZ(walFile)));
                 }
@@ -509,14 +521,17 @@ archivePushAsyncExists(const List *const repoList, WalSegmentFind *const *const 
             // Treat an error as missing
             CATCH_ANY()
             {
-                result = false;
+                found = false;
             }
             TRY_END();
         }
+
+        if (found)
+            result = strLstMove(fileList, memContextPrior());
     }
     MEM_CONTEXT_TEMP_END();
 
-    FUNCTION_TEST_RETURN(BOOL, result);
+    FUNCTION_TEST_RETURN(STRING_LIST, result);
 }
 
 // Skip WAL files that are already in all remaining repos
@@ -543,10 +558,52 @@ archivePushAsyncSkip(ArchivePushAsyncData *const jobData)
         }
 
         // Skip to the first WAL file that is missing from a remaining repo
-        while (jobData->walFileIdx < strLstSize(jobData->walFileList) &&
-               archivePushAsyncExists(repoList, walFindList, strLstGet(jobData->walFileList, jobData->walFileIdx)))
+        const String *walSegment = NULL;                            // Newest skipped WAL segment
+        StringList *walSegmentFileList = NULL;                      // WAL segment file found in each repo for the newest segment
+
+        MEM_CONTEXT_TEMP_RESET_BEGIN()
         {
-            jobData->walFileIdx++;
+            while (jobData->walFileIdx < strLstSize(jobData->walFileList))
+            {
+                const String *const walFile = strLstGet(jobData->walFileList, jobData->walFileIdx);
+                StringList *const fileList = archivePushAsyncFind(repoList, walFindList, walFile);
+
+                if (fileList == NULL)
+                    break;
+
+                // Keep the files found for the newest WAL segment
+                if (walIsSegment(walFile))
+                {
+                    strLstFree(walSegmentFileList);
+                    walSegment = walFile;
+                    walSegmentFileList = strLstMove(fileList, memContextPrior());
+                }
+
+                jobData->walFileIdx++;
+
+                // Reset the memory context every 1000 WAL files
+                MEM_CONTEXT_TEMP_RESET(1000);
+            }
+        }
+        MEM_CONTEXT_TEMP_END();
+
+        // Error when the newest skipped WAL segment has a different checksum in a repo
+        if (walSegment != NULL)
+        {
+            const String *const checksum = archivePushFileChecksum(strNewFmt("%s/%s", strZ(jobData->walPath), strZ(walSegment)));
+
+            for (unsigned int repoListIdx = 0; repoListIdx < lstSize(repoList); repoListIdx++)
+            {
+                const ArchivePushFileRepoData *const repoData = lstGet(repoList, repoListIdx);
+                const String *const walSegmentFile = strLstGet(walSegmentFileList, repoListIdx);
+
+                if (!strEq(checksum, strSubN(walSegmentFile, strSize(walSegment) + 1, HASH_TYPE_SHA1_SIZE_HEX)))
+                {
+                    THROW_FMT(
+                        ArchiveDuplicateError, ARCHIVE_PUSH_DUPLICATE_MSG, strZ(walSegment),
+                        cfgOptionGroupName(cfgOptGrpRepo, repoData->repoIdx));
+                }
+            }
         }
 
         const unsigned int skipTotal = jobData->walFileIdx - skipIdx;

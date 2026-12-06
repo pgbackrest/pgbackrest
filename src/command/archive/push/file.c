@@ -104,6 +104,37 @@ archivePushFileIo(
 }
 
 /**********************************************************************************************************************************/
+FN_EXTERN String *
+archivePushFileChecksum(const String *const walSource)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(STRING, walSource);
+    FUNCTION_TEST_END();
+
+    ASSERT(walSource != NULL);
+
+    String *result;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        IoRead *const read = storageReadIo(storageNewReadP(storageLocal(), walSource));
+        ioFilterGroupAdd(ioReadFilterGroup(read), cryptoHashNew(hashTypeSha1));
+        ioReadDrain(read);
+
+        const Buffer *const checksum = pckReadBinP(ioFilterGroupResultP(ioReadFilterGroup(read), CRYPTO_HASH_FILTER_TYPE));
+
+        MEM_CONTEXT_PRIOR_BEGIN()
+        {
+            result = strNewEncode(encodingHex, checksum);
+        }
+        MEM_CONTEXT_PRIOR_END();
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_TEST_RETURN(STRING, result);
+}
+
+/**********************************************************************************************************************************/
 FN_EXTERN ArchivePushFileResult
 archivePushFile(
     const String *const walSource, const bool headerCheck, const bool modeCheck, const unsigned int pgVersion,
@@ -172,12 +203,7 @@ archivePushFile(
             destinationCopyAny = false;
 
             // Generate a sha1 checksum for the wal segment
-            IoRead *const read = storageReadIo(storageNewReadP(storageLocal(), walSource));
-            ioFilterGroupAdd(ioReadFilterGroup(read), cryptoHashNew(hashTypeSha1));
-            ioReadDrain(read);
-
-            const String *const walSegmentChecksum = strNewEncode(
-                encodingHex, pckReadBinP(ioFilterGroupResultP(ioReadFilterGroup(read), CRYPTO_HASH_FILTER_TYPE)));
+            const String *const walSegmentChecksum = archivePushFileChecksum(walSource);
 
             // Check each repo for the WAL segment
             for (unsigned int repoListIdx = 0; repoListIdx < lstSize(repoList); repoListIdx++)
@@ -230,8 +256,8 @@ archivePushFile(
                     else
                     {
                         THROW_FMT(
-                            ArchiveDuplicateError, "WAL file '%s' already exists in the %s archive with a different checksum",
-                            strZ(archiveFile), cfgOptionGroupName(cfgOptGrpRepo, repoData->repoIdx));
+                            ArchiveDuplicateError, ARCHIVE_PUSH_DUPLICATE_MSG, strZ(archiveFile),
+                            cfgOptionGroupName(cfgOptGrpRepo, repoData->repoIdx));
                     }
                 }
                 // Else the repo needs a copy
