@@ -1908,9 +1908,9 @@
                                 <allow-item id="syncfs">synchronize each destination filesystem after restoring files.</allow-item>
                             </allow-list>
 
-                            <p>The <id>syncfs</id> method is available only on Linux and may reduce restore time for clusters containing many small files. It synchronizes the filesystems containing the data directory, tablespaces, and linked directories before completing the restore. Linked files are synchronized individually. Delta restores are supported.</p>
+                            <p>The <id>syncfs</id> method is available only on Linux. Instead of synchronizing each file as it is restored, it synchronizes each filesystem containing the data directory, tablespaces, and linked directories once after all files have been restored. This may significantly reduce restore time for clusters containing many files. Linked files are still synchronized individually. Delta restores are supported.</p>
 
-                            <p>Files mounted from another filesystem within restored directories are not synchronized. Destination mounts and links must remain unchanged during the restore.</p>
+                            <p>Files bind-mounted from another filesystem within restored directories are not synchronized. Destination mounts and links must remain unchanged during the restore.</p>
 
                             <p><id>syncfs</id> also synchronizes unrelated writes on the same filesystems. Errors writing that data to disk may therefore cause the restore to fail.</p>
 
