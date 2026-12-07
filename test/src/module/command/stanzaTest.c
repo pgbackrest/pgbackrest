@@ -2,6 +2,7 @@
 Test Stanza Commands
 ***********************************************************************************************************************************/
 #include "common/crypto/cipherBlock.h"
+#include "common/io/bufferRead.h"
 #include "common/io/bufferWrite.h"
 #include "info/infoArchive.intern.h"
 #include "info/infoBackup.intern.h"
@@ -19,6 +20,39 @@ Test data
 ***********************************************************************************************************************************/
 // Passphrase generated with openssl rand -base64 32, as required to create a stanza at format 6
 #define TEST_CIPHER_PASS_FMT6                                       "SOb5SRNoVLdVRtr2K3lr/oDmocARh2c+SObK6H8CtFY="
+
+/***********************************************************************************************************************************
+Backup info with one backup that started at the time given
+***********************************************************************************************************************************/
+static InfoBackup *
+testBackupInfoStart(const time_t timeStart)
+{
+    return infoBackupNewLoad(
+        ioBufferReadNew(
+            harnessInfoChecksumZ(
+                zNewFmt(
+                    "[backup:current]\n"
+                    "20231114-221320F={\"backrest-format\":5,\"backrest-version\":\"2.61.0\","
+                    "\"backup-archive-start\":\"000000010000000000000002\",\"backup-archive-stop\":\"000000010000000000000002\","
+                    "\"backup-info-repo-size\":0,\"backup-info-repo-size-delta\":0,\"backup-info-size\":0,"
+                    "\"backup-info-size-delta\":0,\"backup-timestamp-start\":%" PRId64 ",\"backup-timestamp-stop\":%" PRId64 ","
+                    "\"backup-type\":\"full\",\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,"
+                    "\"option-backup-standby\":false,\"option-checksum-page\":true,\"option-compress\":true,"
+                    "\"option-hardlink\":false,\"option-online\":true}\n"
+                    "\n"
+                    "[db]\n"
+                    "db-catalog-version=202209061\n"
+                    "db-control-version=1300\n"
+                    "db-id=1\n"
+                    "db-system-id=" HRN_PG_SYSTEMID_15_Z "\n"
+                    "db-version=\"15\"\n"
+                    "\n"
+                    "[db:history]\n"
+                    "1={\"db-catalog-version\":202209061,\"db-control-version\":1300,\"db-system-id\":" HRN_PG_SYSTEMID_15_Z
+                    ",\"db-version\":\"15\"}",
+                    (int64_t)timeStart, (int64_t)timeStart))),
+        cipherSpecNewNone());
+}
 
 /***********************************************************************************************************************************
 Test Run
@@ -1608,6 +1642,17 @@ testRun(void)
     // *****************************************************************************************************************************
     if (testBegin("cmdStanzaRekey()"))
     {
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("archive key rotation time");
+
+        const time_t timeBefore = time(NULL);
+
+        TEST_RESULT_BOOL(
+            cipherRotateTime(testBackupInfoStart(1700000000)) >= timeBefore, true, "current time when the backup started earlier");
+        TEST_RESULT_INT(
+            cipherRotateTime(testBackupInfoStart(timeBefore + 30 * SEC_PER_DAY)), timeBefore + 30 * SEC_PER_DAY,
+            "backup start time when the backup started later");
+
         #define TEST_CIPHER_PASS_NEW                                "U3wR+u+uplH37Lo863u+aJ74uVMPqCAevLGzu2sajYE="
 
         const CipherSpec *const cipherSpecRekey = cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF(TEST_CIPHER_PASS_NEW));
