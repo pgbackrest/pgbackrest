@@ -1119,25 +1119,6 @@ testRun(void)
             "P00   INFO: repo1: 10-2 no archive to remove");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("retention-archive-type=incr - retention-archive not met");
-
-        argList = strLstDup(argListAvoidWarn);
-        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchive, "99");
-        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchiveType, "incr");
-        HRN_CFG_LOAD(cfgCmdExpire, argList);
-
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "retention-incr not set - no message");
-
-        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncr, "1");
-        HRN_CFG_LOAD(cfgCmdExpire, argList);
-
-        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "retention-incr set - message");
-        TEST_RESULT_LOG(
-            "P00   INFO: repo1: archive retention not met - archive logs will not be expired\n"
-            "            HINT: incremental backups expired by 'repo1-retention-incr' are not counted for"
-            " 'repo1-retention-archive-type=incr'.");
-
-        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("expire command - dry run");
 
         // Write backup.manifest so infoBackup reconstruct produces same results as backup.info on disk

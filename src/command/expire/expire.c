@@ -968,16 +968,6 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                     }
                 }
             }
-            // Else archive retention is not met, which may never change when expired incremental backups are not counted
-            else if (archiveRetentionType == backupTypeIncr && cfgOptionIdxTest(cfgOptRepoRetentionIncr, repoIdx))
-            {
-                LOG_INFO_FMT(
-                    "%s: archive retention not met - archive logs will not be expired\n"
-                    "HINT: incremental backups expired by '%s' are not counted for"
-                    " '%s=" CFGOPTVAL_REPO_RETENTION_ARCHIVE_TYPE_INCR_Z "'.",
-                    cfgOptionGroupName(cfgOptGrpRepo, repoIdx), cfgOptionIdxName(cfgOptRepoRetentionIncr, repoIdx),
-                    cfgOptionIdxName(cfgOptRepoRetentionArchiveType, repoIdx));
-            }
         }
     }
     MEM_CONTEXT_TEMP_END();
