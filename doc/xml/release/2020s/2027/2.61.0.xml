@@ -163,6 +163,21 @@
 
                 <p>Set <br-option>repo-gcs-kms-key-name</br-option> to encrypt objects with a specific <proper>Cloud KMS</proper> key, e.g. when repositories that share a bucket require different keys. Existing objects are not re-encrypted.</p>
             </release-item>
+
+            <release-item>
+                <github-issue id="2888"/>
+                <github-pull-request id="2894"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="matt.moldfield"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Add <br-option>restore-sync-method</br-option> option (BETA).</p>
+
+                <p>Set <br-option>restore-sync-method=syncfs</br-option> to synchronize each filesystem once after all files have been restored instead of synchronizing each file as it is restored. This may significantly reduce restore time for clusters containing many files. The <id>syncfs</id> method is available only on Linux.</p>
+            </release-item>
         </release-feature-list>
 
         <release-improvement-list>
