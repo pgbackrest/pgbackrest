@@ -268,6 +268,71 @@ expireDiffBackup(InfoBackup *const infoBackup, const unsigned int repoIdx)
 }
 
 /***********************************************************************************************************************************
+Expire incremental backups
+***********************************************************************************************************************************/
+static unsigned int
+expireIncrBackup(InfoBackup *const infoBackup, const unsigned int repoIdx)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(INFO_BACKUP, infoBackup);
+        FUNCTION_LOG_PARAM(UINT, repoIdx);
+    FUNCTION_LOG_END();
+
+    ASSERT(infoBackup != NULL);
+
+    // Total of all backups being expired
+    unsigned int result = 0;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        const unsigned int incrementalRetention =
+            cfgOptionIdxTest(cfgOptRepoRetentionIncr, repoIdx) ? cfgOptionIdxUInt(cfgOptRepoRetentionIncr, repoIdx) : 0;
+
+        // Find all the expired incremental backups
+        if (incrementalRetention > 0)
+        {
+            // Get a list of the backups counted for retention. Full are considered differential for the purpose of retention.
+            const StringList *const retentionBackupList = infoBackupDataLabelList(
+                infoBackup,
+                backupRegExpP(
+                    .full = true,
+                    .differential =
+                        cfgOptionIdxStrId(cfgOptRepoRetentionIncrType, repoIdx) == CFGOPTVAL_REPO_RETENTION_INCR_TYPE_DIFF));
+
+            // If there are more backups than the number to retain, then expire incrementals older than the oldest one retained
+            if (strLstSize(retentionBackupList) > incrementalRetention)
+            {
+                const String *const retentionBackupLabel = strLstGet(
+                    retentionBackupList, strLstSize(retentionBackupList) - incrementalRetention);
+                const StringList *const currentBackupList = infoBackupDataLabelList(
+                    infoBackup, backupRegExpP(.incremental = true));
+
+                for (unsigned int incrIdx = 0; incrIdx < strLstSize(currentBackupList); incrIdx++)
+                {
+                    const String *const backupLabel = strLstGet(currentBackupList, incrIdx);
+
+                    // Skip if retained or already expired as a dependent of a prior incremental
+                    if (strCmp(backupLabel, retentionBackupLabel) > 0 || !infoBackupLabelExists(infoBackup, backupLabel))
+                        continue;
+
+                    // Expire the incremental and any dependent backups
+                    const StringList *const backupExpired = expireBackup(infoBackup, backupLabel, repoIdx);
+                    result += strLstSize(backupExpired);
+
+                    // Log the expired backups. If there is more than one backup, then prepend "set:"
+                    LOG_INFO_FMT(
+                        "%s: expire incr backup %s%s", cfgOptionGroupName(cfgOptGrpRepo, repoIdx),
+                        (strLstSize(backupExpired) > 1 ? "set " : ""), strZ(strLstJoin(backupExpired, ", ")));
+                }
+            }
+        }
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN(UINT, result);
+}
+
+/***********************************************************************************************************************************
 Expire full backups
 ***********************************************************************************************************************************/
 static unsigned int
@@ -903,6 +968,16 @@ removeExpiredArchive(const InfoBackup *const infoBackup, const bool timeBasedFul
                     }
                 }
             }
+            // Else archive retention is not met, which may never change when expired incremental backups are not counted
+            else if (archiveRetentionType == backupTypeIncr && cfgOptionIdxTest(cfgOptRepoRetentionIncr, repoIdx))
+            {
+                LOG_INFO_FMT(
+                    "%s: archive retention not met - archive logs will not be expired\n"
+                    "HINT: incremental backups expired by '%s' are not counted for"
+                    " '%s=" CFGOPTVAL_REPO_RETENTION_ARCHIVE_TYPE_INCR_Z "'.",
+                    cfgOptionGroupName(cfgOptGrpRepo, repoIdx), cfgOptionIdxName(cfgOptRepoRetentionIncr, repoIdx),
+                    cfgOptionIdxName(cfgOptRepoRetentionArchiveType, repoIdx));
+            }
         }
     }
     MEM_CONTEXT_TEMP_END();
@@ -1276,6 +1351,9 @@ cmdExpire(void)
                         expireFullBackup(infoBackup, repoIdx);
 
                     expireDiffBackup(infoBackup, repoIdx);
+
+                    // Expire incrementals last so only the backups that remain are counted for retention
+                    expireIncrBackup(infoBackup, repoIdx);
                 }
 
                 // Store the new backup info only if the dry-run mode is disabled

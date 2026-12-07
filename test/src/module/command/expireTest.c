@@ -548,6 +548,124 @@ testRun(void)
     }
 
     // *****************************************************************************************************************************
+    if (testBegin("expireIncrBackup()"))
+    {
+        // Incrementals depend on a full, an incremental, and a differential
+        const Buffer *const backupInfoContent = harnessInfoChecksumZ(
+            "[backup:current]\n"
+            "20181119-152138F={"
+            "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
+            "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
+            "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
+            "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"full\","
+            "\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,\"option-backup-standby\":false,"
+            "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
+            "20181119-152138F_20181119-152140I={"
+            "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
+            "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
+            "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
+            "\"backup-prior\":\"20181119-152138F\","
+            "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"incr\","
+            "\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,\"option-backup-standby\":false,"
+            "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
+            "20181119-152138F_20181119-152145I={"
+            "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
+            "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
+            "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
+            "\"backup-prior\":\"20181119-152138F_20181119-152140I\","
+            "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"incr\","
+            "\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,\"option-backup-standby\":false,"
+            "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
+            "20181119-152138F_20181119-152150D={"
+            "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
+            "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
+            "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
+            "\"backup-prior\":\"20181119-152138F\","
+            "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"diff\","
+            "\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,\"option-backup-standby\":false,"
+            "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
+            "20181119-152138F_20181119-152155I={"
+            "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
+            "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
+            "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
+            "\"backup-prior\":\"20181119-152138F_20181119-152150D\","
+            "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"incr\","
+            "\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,\"option-backup-standby\":false,"
+            "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
+            "20181119-152800F={"
+            "\"backrest-format\":5,\"backrest-version\":\"2.08dev\","
+            "\"backup-info-repo-size\":2369186,\"backup-info-repo-size-delta\":2369186,"
+            "\"backup-info-size\":20162900,\"backup-info-size-delta\":20162900,"
+            "\"backup-timestamp-start\":1542640898,\"backup-timestamp-stop\":1542640911,\"backup-type\":\"full\","
+            "\"db-id\":1,\"option-archive-check\":true,\"option-archive-copy\":false,\"option-backup-standby\":false,"
+            "\"option-checksum-page\":true,\"option-compress\":true,\"option-hardlink\":false,\"option-online\":true}\n"
+            "\n"
+            "[db]\n"
+            "db-catalog-version=201409291\n"
+            "db-control-version=942\n"
+            "db-id=1\n"
+            "db-system-id=6625592122879095702\n"
+            "db-version=\"9.4\"\n"
+            "\n"
+            "[db:history]\n"
+            "1={\"db-catalog-version\":201409291,\"db-control-version\":942,\"db-system-id\":6625592122879095702"
+            ",\"db-version\":\"9.4\"}");
+
+        InfoBackup *infoBackup = NULL;
+        TEST_ASSIGN(infoBackup, infoBackupNewLoad(ioBufferReadNew(backupInfoContent), cipherSpecNewNone()), "get backup.info");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("retention-incr not set - nothing expired");
+
+        StringList *argList = strLstDup(argListAvoidWarn);
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_UINT(expireIncrBackup(infoBackup, 0), 0, "retention-incr not set - nothing expired");
+        TEST_RESULT_UINT(infoBackupDataTotal(infoBackup), 6, "current backups not expired");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("retention-incr set - nothing yet to expire");
+
+        argList = strLstDup(argListAvoidWarn);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncrType, "diff");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncr, "3");
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_UINT(expireIncrBackup(infoBackup, 0), 0, "retention-incr set - too soon to expire");
+        TEST_RESULT_UINT(infoBackupDataTotal(infoBackup), 6, "current backups not expired");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("retention-incr-type=diff - incr and dependent incr expired");
+
+        argList = strLstDup(argListAvoidWarn);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncrType, "diff");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncr, "2");
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_UINT(expireIncrBackup(infoBackup, 0), 2, "retention-incr=2 - full considered in diff");
+        TEST_RESULT_STRLST_Z(
+            infoBackupDataLabelList(infoBackup, NULL),
+            "20181119-152138F\n20181119-152138F_20181119-152150D\n20181119-152138F_20181119-152155I\n"
+            "20181119-152800F\n",
+            "remaining backups correct");
+        TEST_RESULT_LOG(
+            "P00   INFO: repo1: expire incr backup set 20181119-152138F_20181119-152140I, 20181119-152138F_20181119-152145I");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("retention-incr-type=full - incr with no dependents expired");
+
+        argList = strLstDup(argListAvoidWarn);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncr, "1");
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_UINT(expireIncrBackup(infoBackup, 0), 1, "retention-incr=1 - incr that depends on diff expired");
+        TEST_RESULT_STRLST_Z(
+            infoBackupDataLabelList(infoBackup, NULL), "20181119-152138F\n20181119-152138F_20181119-152150D\n20181119-152800F\n",
+            "remaining backups correct");
+        TEST_RESULT_LOG("P00   INFO: repo1: expire incr backup 20181119-152138F_20181119-152155I");
+    }
+
+    // *****************************************************************************************************************************
     if (testBegin("removeExpiredBackup()"))
     {
         // -------------------------------------------------------------------------------------------------------------------------
@@ -999,6 +1117,25 @@ testRun(void)
             "P00   INFO: repo1: 9.4-1 remove archive, start = 000000020000000000000003, stop = 000000020000000000000003\n"
             "P00   INFO: repo1: 9.4-1 remove archive, start = 000000020000000000000006, stop = 000000020000000000000006\n"
             "P00   INFO: repo1: 10-2 no archive to remove");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("retention-archive-type=incr - retention-archive not met");
+
+        argList = strLstDup(argListAvoidWarn);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchive, "99");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchiveType, "incr");
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "retention-incr not set - no message");
+
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncr, "1");
+        HRN_CFG_LOAD(cfgCmdExpire, argList);
+
+        TEST_RESULT_VOID(removeExpiredArchive(infoBackup, false, 0), "retention-incr set - message");
+        TEST_RESULT_LOG(
+            "P00   INFO: repo1: archive retention not met - archive logs will not be expired\n"
+            "            HINT: incremental backups expired by 'repo1-retention-incr' are not counted for"
+            " 'repo1-retention-archive-type=incr'.");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("expire command - dry run");
