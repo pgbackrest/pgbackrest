@@ -54,6 +54,7 @@ testRun(void)
         TEST_RESULT_UINT(varUInt(lockReadResult.data.percentComplete), 5555, "check percent complete");
         TEST_RESULT_UINT(varUInt64(lockReadResult.data.sizeComplete), 1754824, "check size complete");
         TEST_RESULT_UINT(varUInt64(lockReadResult.data.size), 3159000, "check size");
+        TEST_RESULT_BOOL(lockReadResult.data.timeStart != 0, true, "check time start");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("lock release");

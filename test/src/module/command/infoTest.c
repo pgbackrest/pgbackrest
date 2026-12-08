@@ -11,6 +11,7 @@ NOTE: references to 9.4 are intentionally included in this test to ensure that i
 #include "harness/config.h"
 #include "harness/fork.h"
 #include "harness/info.h"
+#include "harness/time.h"
 
 /***********************************************************************************************************************************
 Test Run
@@ -322,9 +323,12 @@ testRun(void)
             HRN_FORK_CHILD_BEGIN()
             {
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(
                     lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1)), true, "create backup/expire lock");
 
+                hrnTimeMSecSetOne(1765190060000);
                 TEST_RESULT_BOOL(
                     lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1)), true, "create restore lock");
 
@@ -390,8 +394,8 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":2,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true},"
-                                    "\"restore\":{\"held\":true}"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190000}},"
+                                    "\"restore\":{\"held\":true,\"timestamp\":{\"start\":1765190060}}"
                                 "},"
                                 "\"message\":\"no valid backups\""
                             "}"
@@ -547,10 +551,14 @@ testRun(void)
             {
                 String *lockFileName = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1);
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("777-afafafaf"));
+
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create backup/expire lock");
                 TEST_RESULT_VOID(lockWriteP(lockFileName), "write lock data");
 
                 String *lockFileNameRestore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1);
+
+                hrnTimeMSecSetOne(1765190060000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileNameRestore), true, "create restore lock");
                 TEST_RESULT_VOID(lockWriteP(lockFileNameRestore), "write lock data");
 
@@ -701,8 +709,8 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true},"
-                                    "\"restore\":{\"held\":true}"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190000}},"
+                                    "\"restore\":{\"held\":true,\"timestamp\":{\"start\":1765190060}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -721,8 +729,8 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true},"
-                                    "\"restore\":{\"held\":true}"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190000}},"
+                                    "\"restore\":{\"held\":true,\"timestamp\":{\"start\":1765190060}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -1223,12 +1231,23 @@ testRun(void)
             {
                 String *lockFileName = cmdLockFileName(STRDEF("stanza2"), lockTypeBackup, 1);
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create backup/expire lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
                         lockFileName, .percentComplete = VARUINT(4545), .sizeComplete = VARUINT64(1435765),
                         .size = VARUINT64(3159000)),
                     "write lock data");
+
+                // Lock on repo2 was acquired later so the start time of the repo1 lock is reported for the stanza
+                hrnTimeMSecSetOne(1765190030000);
+                TEST_RESULT_BOOL(
+                    lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1)), true, "create backup/expire lock");
+
+                hrnTimeMSecSetOne(1765190090000);
+                TEST_RESULT_BOOL(
+                    lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 2)), true, "create backup/expire lock");
 
                 // Notify parent that lock has been acquired
                 HRN_FORK_CHILD_NOTIFY_PUT();
@@ -1244,6 +1263,8 @@ testRun(void)
             {
                 String *lockFileName = cmdLockFileName(STRDEF("stanza4"), lockTypeRestore, 1);
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190120000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1544,7 +1565,7 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":false},"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190030}},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
                                 "\"message\":\"ok\""
@@ -1596,8 +1617,11 @@ testRun(void)
                                 "\"lock\":{"
                                     "\"backup\":{"
                                         "\"held\":true,"
-                                        "\"repo\":[{\"key\":1,\"size\":3159000,\"size-cplt\":1435765}],"
-                                        "\"size\":3159000,\"size-cplt\":1435765"
+                                        "\"repo\":["
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":1435765,"
+                                            "\"timestamp\":{\"start\":1765190000}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":1435765,\"timestamp\":{\"start\":1765190000}"
                                     "},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
@@ -1730,7 +1754,8 @@ testRun(void)
                                 "\"code\":4,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
+                                    "\"timestamp\":{\"start\":1765190120}}"
                                 "},"
                                 "\"message\":\"different across repos\""
                             "}"
@@ -1750,7 +1775,7 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":false},"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190030}},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
                                 "\"message\":\"ok\""
@@ -1763,8 +1788,11 @@ testRun(void)
                                 "\"lock\":{"
                                     "\"backup\":{"
                                         "\"held\":true,"
-                                        "\"repo\":[{\"key\":1,\"size\":3159000,\"size-cplt\":1435765}],"
-                                        "\"size\":3159000,\"size-cplt\":1435765"
+                                        "\"repo\":["
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":1435765,"
+                                            "\"timestamp\":{\"start\":1765190000}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":1435765,\"timestamp\":{\"start\":1765190000}"
                                     "},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
@@ -1788,7 +1816,8 @@ testRun(void)
                                 "\"code\":0,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
+                                    "\"timestamp\":{\"start\":1765190120}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -1813,6 +1842,8 @@ testRun(void)
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
 
                 String *lockFileStanza1Repo1 = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1);
+
+                hrnTimeMSecSetOne(1765190060000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1), true, "create backup/expire lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1821,6 +1852,9 @@ testRun(void)
                     "write lock data");
 
                 String *lockFileStanza1Repo2 = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 2);
+
+                // Lock on repo2 was acquired earlier so the start time of the repo2 lock is reported for the stanza
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo2), true, "create backup/expire lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1829,6 +1863,8 @@ testRun(void)
                     "write lock data");
 
                 String *lockFileStanza1Repo1Restore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1);
+
+                hrnTimeMSecSetOne(1765190010000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1Restore), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1837,6 +1873,8 @@ testRun(void)
                     "write lock data");
 
                 String *lockFileStanza1Repo2Restore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 2);
+
+                hrnTimeMSecSetOne(1765190020000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo2Restore), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1846,11 +1884,11 @@ testRun(void)
 
                 String *lockFileStanza2Repo1 = cmdLockFileName(STRDEF("stanza2"), lockTypeBackup, 1);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza2Repo1), true, "create backup/expire lock");
-                TEST_RESULT_VOID(
-                    lockWriteP(
-                        lockFileStanza2Repo1, .size = VARUINT64(3159000), .sizeComplete = VARUINT64(1754830),
-                        .percentComplete = VARUINT(5555)),
-                    "write lock data");
+
+                // Write lock data without a start time
+                HRN_SYSTEM_FMT(
+                    "echo '{\"execId\":\"999-ffffffff\",\"pctCplt\":5555,\"pid\":1,\"sz\":3159000,\"szCplt\":1754830}' > %s/%s",
+                    strZ(cfgOptionStr(cfgOptLockPath)), strZ(lockFileStanza2Repo1));
 
                 // Notify parent that lock has been acquired
                 HRN_FORK_CHILD_NOTIFY_PUT();
@@ -1867,6 +1905,8 @@ testRun(void)
                 String *lockFileName = cmdLockFileName(STRDEF("stanza4"), lockTypeRestore, 1);
 
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190120000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -2018,12 +2058,15 @@ testRun(void)
                                     "\"backup\":{"
                                         "\"held\":true,"
                                         "\"repo\":["
-                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":1754830},"
-                                            "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250}"
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":1754830,"
+                                            "\"timestamp\":{\"start\":1765190060}},"
+                                            "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
+                                            "\"timestamp\":{\"start\":1765190000}}"
                                         "],"
-                                        "\"size\":6318000,\"size-cplt\":4124080"
+                                        "\"size\":6318000,\"size-cplt\":4124080,\"timestamp\":{\"start\":1765190000}"
                                     "},"
-                                    "\"restore\":{\"held\":true,\"size\":6318000,\"size-cplt\":4124080}"
+                                    "\"restore\":{\"held\":true,\"size\":6318000,\"size-cplt\":4124080,"
+                                    "\"timestamp\":{\"start\":1765190010}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -2060,7 +2103,8 @@ testRun(void)
                                 "\"code\":0,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
+                                    "\"timestamp\":{\"start\":1765190120}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -2098,10 +2142,14 @@ testRun(void)
                                 "\"lock\":{"
                                     "\"backup\":{"
                                         "\"held\":true,"
-                                        "\"repo\":[{\"key\":2,\"size\":3159000,\"size-cplt\":2369250}],"
-                                        "\"size\":3159000,\"size-cplt\":2369250"
+                                        "\"repo\":["
+                                            "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
+                                            "\"timestamp\":{\"start\":1765190000}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":2369250,\"timestamp\":{\"start\":1765190000}"
                                     "},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":2369250}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":2369250,"
+                                    "\"timestamp\":{\"start\":1765190020}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"

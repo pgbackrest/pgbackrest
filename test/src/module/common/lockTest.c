@@ -5,6 +5,7 @@ Test Lock Handler
 
 #include "harness/fork.h"
 #include "harness/storage.h"
+#include "harness/time.h"
 
 /***********************************************************************************************************************************
 Test Run
@@ -27,6 +28,8 @@ testRun(void)
 
         TEST_RESULT_VOID(lockInit(TEST_PATH_STR, STRDEF("1-test")), "init lock module");
         TEST_RESULT_STR_Z(lockExecId(), "1-test", "check exec id");
+
+        hrnTimeMSecSetOne(1765190000999);
         TEST_RESULT_BOOL(lockAcquireP(lockFile1Name), true, "acquire lock");
         TEST_ERROR_FMT(lockAcquireP(lockFile1Name), AssertError, "lock on file 'test1.lock' already held");
 
@@ -52,6 +55,7 @@ testRun(void)
         TEST_RESULT_PTR(lockReadResult.data.percentComplete, NULL, "check percent complete is NULL");
         TEST_RESULT_PTR(lockReadResult.data.sizeComplete, NULL, "check size complete is NULL");
         TEST_RESULT_PTR(lockReadResult.data.size, NULL, "check size is NULL");
+        TEST_RESULT_INT(lockReadResult.data.timeStart, 1765190000, "check time start");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("invalidate lock file by truncating");
@@ -61,6 +65,15 @@ testRun(void)
             ftruncate(lockFile1->fd, 0) == -1, FileWriteError, "unable to truncate '" TEST_PATH "/%s'", strZ(lockFile1Name));
 
         TEST_RESULT_UINT(lockReadP(lockFile1Name).status, lockReadStatusInvalid, "invalid lock file");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("read lock file without start time");
+
+        HRN_SYSTEM_FMT("echo '{\"execId\":\"1-test\",\"pid\":1}' > " TEST_PATH "/%s", strZ(lockFile1Name));
+
+        TEST_ASSIGN(lockReadResult, lockReadP(lockFile1Name), "read lock file");
+        TEST_RESULT_UINT(lockReadResult.status, lockReadStatusValid, "check status");
+        TEST_RESULT_INT(lockReadResult.data.timeStart, 0, "check time start is not set");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("write errors");
@@ -83,6 +96,7 @@ testRun(void)
         TEST_RESULT_UINT(varUInt(lockReadResult.data.percentComplete), 5555, "check percent complete");
         TEST_RESULT_UINT(varUInt64(lockReadResult.data.sizeComplete), 1754824, "check size complete");
         TEST_RESULT_UINT(varUInt64(lockReadResult.data.size), 3159000, "check size");
+        TEST_RESULT_INT(lockReadResult.data.timeStart, 1765190000, "check time start");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("permissions error throw regardless of failOnLock");

@@ -121,6 +121,7 @@ typedef struct InfoStanzaLock
     bool held;                                                      // Is lock held on the system where info command is run?
     uint64_t sizeComplete;                                          // Completed size of the backup/restore in bytes
     uint64_t size;                                                  // Total size of the backup/restore in bytes
+    time_t timeStart;                                               // Time the lock was acquired (0 when not available)
 } InfoStanzaLock;
 
 #define FUNCTION_LOG_INFO_STANZA_LOCK_TYPE                                                                                         \
@@ -197,6 +198,15 @@ infoStanzaErrorAdd(InfoRepoData *const repoList, const ErrorType *const type, co
 }
 
 /***********************************************************************************************************************************
+Add lock start time to the target key-value
+***********************************************************************************************************************************/
+static void
+stanzaStatusLockTimeAdd(KeyValue *const lockKv, const time_t timeStart)
+{
+    kvPut(kvPutKv(lockKv, BACKUP_KEY_TIMESTAMP_VAR), KEY_START_VAR, VARUINT64((uint64_t)timeStart));
+}
+
+/***********************************************************************************************************************************
 Add lock information to the target key-value
 ***********************************************************************************************************************************/
 static void
@@ -204,6 +214,9 @@ stanzaStatusLockAdd(KeyValue *targetKv, const Variant *const lockKey, const Info
 {
     KeyValue *const lockKv = kvPutKv(targetKv, lockKey);
     kvPut(lockKv, STATUS_KEY_LOCK_HELD_VAR, VARBOOL(lock->held));
+
+    if (lock->timeStart != 0)
+        stanzaStatusLockTimeAdd(lockKv, lock->timeStart);
 
     if (lock->size != 0)
     {
@@ -237,6 +250,7 @@ stanzaStatusBackupLockAdd(
 
     KeyValue *const lockKv = kvPutKv(targetKv, STATUS_KEY_LOCK_BACKUP_VAR);
     bool held = false;
+    time_t timeStart = 0;
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
@@ -253,12 +267,20 @@ stanzaStatusBackupLockAdd(
             {
                 held = true;
 
+                // Report the earliest start time across all repos
+                if (lock->timeStart != 0 && (timeStart == 0 || lock->timeStart < timeStart))
+                    timeStart = lock->timeStart;
+
                 if (lock->size != 0)
                 {
                     Variant *const repoLockInfo = varNewKv(kvNew());
                     kvPut(varKv(repoLockInfo), REPO_KEY_KEY_VAR, VARUINT(repoList[repoIdx].key));
                     kvPut(varKv(repoLockInfo), STATUS_KEY_LOCK_SIZE_VAR, VARUINT64(lock->size));
                     kvPut(varKv(repoLockInfo), STATUS_KEY_LOCK_SIZE_COMPLETE_VAR, VARUINT64(lock->sizeComplete));
+
+                    if (lock->timeStart != 0)
+                        stanzaStatusLockTimeAdd(varKv(repoLockInfo), lock->timeStart);
+
                     varLstAdd(repoLockList, repoLockInfo);
 
                     sizeTotal += lock->size;
@@ -269,6 +291,9 @@ stanzaStatusBackupLockAdd(
 
         // Report backup progress aggregated across all repos
         kvPut(lockKv, STATUS_KEY_LOCK_HELD_VAR, VARBOOL(held));
+
+        if (timeStart != 0)
+            stanzaStatusLockTimeAdd(lockKv, timeStart);
 
         if (!varLstEmpty(repoLockList))
         {
@@ -1426,6 +1451,10 @@ infoUpdateStanzaLock(
     if (lockResult.status == lockReadStatusValid)
     {
         stanzaLock->held = true;
+
+        // The first lock found sets the start time since locks for more than one repo are acquired at the same time
+        if (stanzaLock->timeStart == 0)
+            stanzaLock->timeStart = lockResult.data.timeStart;
 
         if (lockResult.data.size != NULL)
         {

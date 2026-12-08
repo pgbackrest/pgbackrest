@@ -37,6 +37,7 @@ Constants
 #define LOCK_KEY_PROCESS_ID                                         STRID5("pid", 0x11300)
 #define LOCK_KEY_SIZE_COMPLETE                                      STRID6("szCplt", 0x50c4286931)
 #define LOCK_KEY_SIZE                                               STRID5("sz", 0x3530)
+#define LOCK_KEY_TIME_START                                         STRID6("timeStart", 0x1448153814d2541)
 
 /***********************************************************************************************************************************
 Mem context and local variables
@@ -45,6 +46,7 @@ typedef struct LockFile
 {
     String *name;                                                   // Name of lock file
     int fd;                                                         // File descriptor for lock file
+    time_t timeStart;                                               // Time the lock was acquired
     bool written;                                                   // Has the lock file been written?
 } LockFile;
 
@@ -147,6 +149,9 @@ lockReadData(const String *const lockFileName, const int fd)
 
                 if (jsonReadKeyExpectStrId(json, LOCK_KEY_SIZE_COMPLETE))
                     result.sizeComplete = varNewUInt64(jsonReadUInt64(json));
+
+                if (jsonReadKeyExpectStrId(json, LOCK_KEY_TIME_START))
+                    result.timeStart = (time_t)jsonReadInt64(json);
             }
             MEM_CONTEXT_PRIOR_END();
         }
@@ -272,7 +277,9 @@ lockAcquire(const String *const lockFileName, const LockAcquireParam param)
         {
             MEM_CONTEXT_OBJ_BEGIN(lockLocal.lockList)
             {
-                lstAdd(lockLocal.lockList, &(LockFile){.name = strDup(lockFileName), .fd = fd});
+                lstAdd(
+                    lockLocal.lockList,
+                    &(LockFile){.name = strDup(lockFileName), .fd = fd, .timeStart = (time_t)(timeMSec() / MSEC_PER_SEC)});
             }
             MEM_CONTEXT_OBJ_END();
 
@@ -369,6 +376,12 @@ lockWrite(const String *const lockFileName, const LockWriteParam param)
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
+        // Find the lock file
+        LockFile *const lockFile = lstFind(lockLocal.lockList, &lockFileName);
+
+        if (lockFile == NULL)
+            THROW_FMT(AssertError, "lock file '%s' not found", strZ(lockFileName));
+
         // Build the json object
         JsonWrite *const json = jsonWriteNewP();
         jsonWriteObjectBegin(json);
@@ -386,14 +399,10 @@ lockWrite(const String *const lockFileName, const LockWriteParam param)
         if (param.sizeComplete != NULL)
             jsonWriteUInt64(jsonWriteKeyStrId(json, LOCK_KEY_SIZE_COMPLETE), varUInt64(param.sizeComplete));
 
+        jsonWriteInt64(jsonWriteKeyStrId(json, LOCK_KEY_TIME_START), (int64_t)lockFile->timeStart);
         jsonWriteObjectEnd(json);
 
         // Write to lock file
-        LockFile *const lockFile = lstFind(lockLocal.lockList, &lockFileName);
-
-        if (lockFile == NULL)
-            THROW_FMT(AssertError, "lock file '%s' not found", strZ(lockFileName));
-
         const String *const lockFilePath = storagePathP(lockLocal.storage, lockFileName);
 
         if (lockFile->written)
