@@ -198,12 +198,36 @@ infoStanzaErrorAdd(InfoRepoData *const repoList, const ErrorType *const type, co
 }
 
 /***********************************************************************************************************************************
+Get the earliest of two lock start times, where 0 means the start time is not available
+***********************************************************************************************************************************/
+static time_t
+infoLockTimeStartMin(const time_t timeStart, const time_t timeStartNew)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(TIME, timeStart);
+        FUNCTION_TEST_PARAM(TIME, timeStartNew);
+    FUNCTION_TEST_END();
+
+    FUNCTION_TEST_RETURN(TIME, timeStartNew != 0 && (timeStart == 0 || timeStartNew < timeStart) ? timeStartNew : timeStart);
+}
+
+/***********************************************************************************************************************************
 Add lock start time to the target key-value
 ***********************************************************************************************************************************/
 static void
 stanzaStatusLockTimeAdd(KeyValue *const lockKv, const time_t timeStart)
 {
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(KEY_VALUE, lockKv);
+        FUNCTION_TEST_PARAM(TIME, timeStart);
+    FUNCTION_TEST_END();
+
+    ASSERT(lockKv != NULL);
+    ASSERT(timeStart != 0);
+
     kvPut(kvPutKv(lockKv, BACKUP_KEY_TIMESTAMP_VAR), KEY_START_VAR, VARUINT64((uint64_t)timeStart));
+
+    FUNCTION_TEST_RETURN_VOID();
 }
 
 /***********************************************************************************************************************************
@@ -268,8 +292,7 @@ stanzaStatusBackupLockAdd(
                 held = true;
 
                 // Report the earliest start time across all repos
-                if (lock->timeStart != 0 && (timeStart == 0 || lock->timeStart < timeStart))
-                    timeStart = lock->timeStart;
+                timeStart = infoLockTimeStartMin(timeStart, lock->timeStart);
 
                 if (lock->size != 0)
                 {
@@ -1452,9 +1475,8 @@ infoUpdateStanzaLock(
     {
         stanzaLock->held = true;
 
-        // The first lock found sets the start time since locks for more than one repo are acquired at the same time
-        if (stanzaLock->timeStart == 0)
-            stanzaLock->timeStart = lockResult.data.timeStart;
+        // Report the earliest start time when locks are held on more than one repo
+        stanzaLock->timeStart = infoLockTimeStartMin(stanzaLock->timeStart, lockResult.data.timeStart);
 
         if (lockResult.data.size != NULL)
         {

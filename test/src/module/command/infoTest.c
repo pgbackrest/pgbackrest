@@ -1240,15 +1240,6 @@ testRun(void)
                         .size = VARUINT64(3159000)),
                     "write lock data");
 
-                // Lock on repo2 was acquired later so the start time of the repo1 lock is reported for the stanza
-                hrnTimeMSecSetOne(1765190030000);
-                TEST_RESULT_BOOL(
-                    lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1)), true, "create backup/expire lock");
-
-                hrnTimeMSecSetOne(1765190090000);
-                TEST_RESULT_BOOL(
-                    lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 2)), true, "create backup/expire lock");
-
                 // Notify parent that lock has been acquired
                 HRN_FORK_CHILD_NOTIFY_PUT();
 
@@ -1565,7 +1556,7 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190030}},"
+                                    "\"backup\":{\"held\":false},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
                                 "\"message\":\"ok\""
@@ -1775,7 +1766,7 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190030}},"
+                                    "\"backup\":{\"held\":false},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
                                 "\"message\":\"ok\""
@@ -1843,7 +1834,8 @@ testRun(void)
 
                 String *lockFileStanza1Repo1 = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1);
 
-                hrnTimeMSecSetOne(1765190060000);
+                // Backup lock was acquired earlier on repo1 and restore lock earlier on repo2 to test the earliest start time
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1), true, "create backup/expire lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1853,8 +1845,7 @@ testRun(void)
 
                 String *lockFileStanza1Repo2 = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 2);
 
-                // Lock on repo2 was acquired earlier so the start time of the repo2 lock is reported for the stanza
-                hrnTimeMSecSetOne(1765190000000);
+                hrnTimeMSecSetOne(1765190060000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo2), true, "create backup/expire lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1864,7 +1855,7 @@ testRun(void)
 
                 String *lockFileStanza1Repo1Restore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1);
 
-                hrnTimeMSecSetOne(1765190010000);
+                hrnTimeMSecSetOne(1765190020000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1Restore), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1874,7 +1865,7 @@ testRun(void)
 
                 String *lockFileStanza1Repo2Restore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 2);
 
-                hrnTimeMSecSetOne(1765190020000);
+                hrnTimeMSecSetOne(1765190010000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo2Restore), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1885,7 +1876,7 @@ testRun(void)
                 String *lockFileStanza2Repo1 = cmdLockFileName(STRDEF("stanza2"), lockTypeBackup, 1);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza2Repo1), true, "create backup/expire lock");
 
-                // Write lock data without a start time
+                // Write lock data without a start time, as a prior version would
                 HRN_SYSTEM_FMT(
                     "echo '{\"execId\":\"999-ffffffff\",\"pctCplt\":5555,\"pid\":1,\"sz\":3159000,\"szCplt\":1754830}' > %s/%s",
                     strZ(cfgOptionStr(cfgOptLockPath)), strZ(lockFileStanza2Repo1));
@@ -2059,9 +2050,9 @@ testRun(void)
                                         "\"held\":true,"
                                         "\"repo\":["
                                             "{\"key\":1,\"size\":3159000,\"size-cplt\":1754830,"
-                                            "\"timestamp\":{\"start\":1765190060}},"
+                                            "\"timestamp\":{\"start\":1765190000}},"
                                             "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
-                                            "\"timestamp\":{\"start\":1765190000}}"
+                                            "\"timestamp\":{\"start\":1765190060}}"
                                         "],"
                                         "\"size\":6318000,\"size-cplt\":4124080,\"timestamp\":{\"start\":1765190000}"
                                     "},"
@@ -2144,12 +2135,12 @@ testRun(void)
                                         "\"held\":true,"
                                         "\"repo\":["
                                             "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
-                                            "\"timestamp\":{\"start\":1765190000}}"
+                                            "\"timestamp\":{\"start\":1765190060}}"
                                         "],"
-                                        "\"size\":3159000,\"size-cplt\":2369250,\"timestamp\":{\"start\":1765190000}"
+                                        "\"size\":3159000,\"size-cplt\":2369250,\"timestamp\":{\"start\":1765190060}"
                                     "},"
                                     "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":2369250,"
-                                    "\"timestamp\":{\"start\":1765190020}}"
+                                    "\"timestamp\":{\"start\":1765190010}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
