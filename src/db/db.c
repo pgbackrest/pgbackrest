@@ -772,9 +772,9 @@ dbWalSwitch(Db *const this)
         const uint64_t lsn = pgLsnFromStr(pckReadStrP(read));
         const uint32_t timeline = pgTimelineFromWalSegment(pckReadStrP(read));
 
-        // Use the lsn before the one returned to get the segment that will be archived. If the WAL was switched after the restore
-        // point was created, e.g. by archive_timeout, the switch may do nothing and return the start of the current segment, which
-        // PostgreSQL >= 17 names as the current segment, so the name is only used to get the timeline.
+        // Get the WAL segment from the lsn prior to the switch lsn. When the switch does nothing the switch lsn is the start of the
+        // current segment and PostgreSQL >= 17 returns the current segment name for that lsn. The segment name returned by
+        // PostgreSQL is only used to get the timeline.
         MEM_CONTEXT_PRIOR_BEGIN()
         {
             result = pgLsnToWalSegment(timeline, lsn - 1, dbPgControl(this).walSegmentSize);
