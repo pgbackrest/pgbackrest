@@ -300,7 +300,7 @@ hrnBackupPqScript(const unsigned int pgVersion, const time_t backupTimeStart, Hr
         {
             HRN_PQ_SCRIPT_ADD(
                 HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(1, "X/X"),
-                HRN_PQ_SCRIPT_WAL_SWITCH(1, walSegmentStart));
+                HRN_PQ_SCRIPT_WAL_SWITCH(1, lsnStartStr, walSegmentStart));
         }
 
         // Get database list

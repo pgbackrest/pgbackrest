@@ -77,7 +77,7 @@ testRun(void)
 
                     HRN_PQ_SCRIPT_OPEN(1, "dbname='testdb' port=5432", PG_VERSION_15, TEST_PATH "/pg", false, NULL, NULL),
                     HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(1, "2/3"),
-                    HRN_PQ_SCRIPT_WAL_SWITCH(1, "000000030000000200000003"),
+                    HRN_PQ_SCRIPT_WAL_SWITCH(1, "2/3000028", "000000030000000200000003"),
                     HRN_PQ_SCRIPT_CLOSE(1));
 
                 // Create server
@@ -396,7 +396,7 @@ testRun(void)
 
             // Switch WAL segment so it can be checked
             HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(1, "5/5"),
-            HRN_PQ_SCRIPT_WAL_SWITCH(1, "000000050000000500000005"));
+            HRN_PQ_SCRIPT_WAL_SWITCH(1, "5/5", "000000050000000500000005"));
 
         TEST_ASSIGN(backupStartResult, dbBackupStart(db.primary, false, true), "start backup");
         TEST_RESULT_STR_Z(backupStartResult.lsn, "5/5", "check lsn");
@@ -726,8 +726,9 @@ testRun(void)
 
             HRN_PQ_SCRIPT_OPEN(8, "dbname='postgres' port=5434", PG_VERSION_12, TEST_PATH "/pg8", false, NULL, NULL),
 
+            // WAL was already switched so the lsn is the start of the current segment
             HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(8, "2/3"),
-            HRN_PQ_SCRIPT_WAL_SWITCH(8, "000000010000000200000003"),
+            HRN_PQ_SCRIPT_WAL_SWITCH(8, "2/4000000", "000000010000000200000004"),
 
             HRN_PQ_SCRIPT_CLOSE(8),
             HRN_PQ_SCRIPT_CLOSE(1));
@@ -744,7 +745,7 @@ testRun(void)
         TEST_RESULT_BOOL(result.primary != NULL, true, "check primary");
         TEST_RESULT_STR_Z(dbArchiveMode(result.primary), "on", "dbArchiveMode");
         TEST_RESULT_STR_Z(dbArchiveCommand(result.primary), PROJECT_BIN, "dbArchiveCommand");
-        TEST_RESULT_STR_Z(dbWalSwitch(result.primary), "000000010000000200000003", "wal switch");
+        TEST_RESULT_STR_Z(dbWalSwitch(result.primary), "000000010000000200000003", "wal switch returns prior segment");
         TEST_RESULT_INT(result.standbyIdx, 0, "check standby id");
         TEST_RESULT_BOOL(result.standby != NULL, true, "check standby");
 
