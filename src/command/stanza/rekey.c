@@ -86,7 +86,7 @@ cmdStanzaRekey(void)
             // Rotate the archive key
             if (format >= REPOSITORY_FORMAT_6)
             {
-                infoArchiveCipherRotate(infoArchive, cipherSpecGen(cipherType, format), time(NULL));
+                infoArchiveCipherRotate(infoArchive, cipherSpecGen(cipherType, format), cipherRotateTime(infoBackup));
 
                 LOG_INFO_FMT("rotate archive key to id %s", strZ(cipherSpecMapIdCurrent(infoArchiveCipherSpecMap(infoArchive))));
             }

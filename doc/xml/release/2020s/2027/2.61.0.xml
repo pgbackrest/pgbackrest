@@ -104,6 +104,9 @@
                 <commit subject="Add a key check to format 6 files encrypted with the passphrase.">
                     <github-pull-request id="2924"/>
                 </commit>
+                <commit subject="Remove archive keys no longer required by retained WAL.">
+                    <github-pull-request id="2933"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>
