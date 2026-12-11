@@ -396,7 +396,7 @@ testRun(void)
 
             // Switch WAL segment so it can be checked
             HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(1, "5/5"),
-            HRN_PQ_SCRIPT_WAL_SWITCH(1, "5/5", "000000050000000500000005"));
+            HRN_PQ_SCRIPT_WAL_SWITCH(1, "5/5000028", "000000050000000500000005"));
 
         TEST_ASSIGN(backupStartResult, dbBackupStart(db.primary, false, true), "start backup");
         TEST_RESULT_STR_Z(backupStartResult.lsn, "5/5", "check lsn");
@@ -716,7 +716,7 @@ testRun(void)
         HRN_CFG_LOAD(cfgCmdBackup, argList);
 
         HRN_PQ_SCRIPT_SET(
-            HRN_PQ_SCRIPT_OPEN(1, "dbname='postgres' port=5432", PG_VERSION_12, TEST_PATH "/pg1", true, NULL, NULL),
+            HRN_PQ_SCRIPT_OPEN(1, "dbname='postgres' port=5432", PG_VERSION_18, TEST_PATH "/pg1", true, NULL, NULL),
 
             // pg4 error
             {.session = 4, .function = HRN_PQ_CONNECTDB, .param = "[\"dbname='postgres' port=5433\"]"},
@@ -724,11 +724,11 @@ testRun(void)
             {.session = 4, .function = HRN_PQ_ERRORMESSAGE, .resultZ = "error"},
             {.session = 4, .function = HRN_PQ_FINISH},
 
-            HRN_PQ_SCRIPT_OPEN(8, "dbname='postgres' port=5434", PG_VERSION_12, TEST_PATH "/pg8", false, NULL, NULL),
+            HRN_PQ_SCRIPT_OPEN(8, "dbname='postgres' port=5434", PG_VERSION_18, TEST_PATH "/pg8", false, NULL, NULL),
 
-            // WAL was already switched so the lsn is the start of the current segment
-            HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(8, "2/3"),
-            HRN_PQ_SCRIPT_WAL_SWITCH(8, "2/4000000", "000000010000000200000004"),
+            // Switch lsn is the start of the current segment on timeline 2
+            HRN_PQ_SCRIPT_CREATE_RESTORE_POINT(8, "2/FF000028"),
+            HRN_PQ_SCRIPT_WAL_SWITCH(8, "3/0", "000000020000000300000000"),
 
             HRN_PQ_SCRIPT_CLOSE(8),
             HRN_PQ_SCRIPT_CLOSE(1));
@@ -745,7 +745,7 @@ testRun(void)
         TEST_RESULT_BOOL(result.primary != NULL, true, "check primary");
         TEST_RESULT_STR_Z(dbArchiveMode(result.primary), "on", "dbArchiveMode");
         TEST_RESULT_STR_Z(dbArchiveCommand(result.primary), PROJECT_BIN, "dbArchiveCommand");
-        TEST_RESULT_STR_Z(dbWalSwitch(result.primary), "000000010000000200000003", "wal switch returns prior segment");
+        TEST_RESULT_STR_Z(dbWalSwitch(result.primary), "0000000200000002000000FF", "wal switch returns prior segment");
         TEST_RESULT_INT(result.standbyIdx, 0, "check standby id");
         TEST_RESULT_BOOL(result.standby != NULL, true, "check standby");
 
