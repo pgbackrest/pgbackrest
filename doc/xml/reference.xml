@@ -1028,6 +1028,35 @@
                         <example>3</example>
                     </config-key>
 
+                    <config-key id="repo-retention-incr-type" name="Incremental Retention Type">
+                        <summary>Backup type for incremental retention.</summary>
+
+                        <text>
+                            <allow-list caption="backup types">
+                                <allow-item id="full"><backrest/> will keep incremental backups for the number of full backups defined by <br-option>repo-retention-incr</br-option>.</allow-item>
+                                <allow-item id="diff">(differential) <backrest/> will keep incremental backups for the number of full and differential backups defined by <br-option>repo-retention-incr</br-option>. Full backups are counted as differential backups for the purpose of incremental retention.</allow-item>
+                            </allow-list>
+                        </text>
+
+                        <example>diff</example>
+                    </config-key>
+
+                    <config-key id="repo-retention-incr" name="Incremental Retention">
+                        <summary>Number of backups' worth of incremental backups to retain.</summary>
+
+                        <text>
+                            <p>Incremental backups are retained for the number of backups defined by this option, where the backups counted are determined by <br-option>repo-retention-incr-type</br-option>. Incremental backups older than the oldest backup counted will expire but the full and differential backups they depend on are not expired. When not defined all incremental backups will be kept until the full or differential backups they depend on expire.</p>
+
+                            <p>Note that a backup is counted as soon as it completes. For example, if <br-option>repo-retention-incr-type</br-option> is <id>diff</id> and <br-option>repo-retention-incr</br-option> is <id>1</id>, then all prior incremental backups will expire when a differential backup completes.</p>
+
+                            <p>Expiring incremental backups does not affect PITR by default since WAL is retained for all full backups, though recovery may need to replay more WAL from the prior full or differential backup. If archive retention has been reduced with <br-option>repo-retention-archive</br-option>, then the WAL segments required to make an expired incremental backup consistent will also expire.</p>
+
+                            <admonition type="warning">Expired incremental backups are not counted when <br-option>repo-retention-archive-type=incr</br-option>, so more WAL may be retained than expected. WAL segments are not expired while fewer backups remain than the number defined by <br-option>repo-retention-archive</br-option>. If <br-option>repo-retention-archive</br-option> is greater than the number of backups retained just before a new full backup (or a differential backup when <br-option>repo-retention-incr-type=diff</br-option>), then WAL segments will never be expired and the repository may run out of space.</admonition>
+                        </text>
+
+                        <example>2</example>
+                    </config-key>
+
                     <config-key id="repo-retention-archive-type" name="Archive Retention Type">
                         <summary>Backup type for WAL retention.</summary>
 
@@ -1035,7 +1064,7 @@
                             <allow-list caption="backup types">
                                 <allow-item id="full"><backrest/> will keep archive logs for the number of full backups defined by <setting>repo-retention-archive</setting>.</allow-item>
                                 <allow-item id="diff">(differential) <backrest/> will keep archive logs for the number of full and differential backups defined by <setting>repo-retention-archive</setting>, meaning if the last backup taken was a full backup, it will be counted as a differential for the purpose of repo-retention.</allow-item>
-                                <allow-item id="incr">(incremental) <backrest/> will keep archive logs for the number of full, differential, and incremental backups defined by <setting>repo-retention-archive</setting>.</allow-item>
+                                <allow-item id="incr">(incremental) <backrest/> will keep archive logs for the number of full, differential, and incremental backups defined by <setting>repo-retention-archive</setting>. Incremental backups expired by <br-option>repo-retention-incr</br-option> are not counted.</allow-item>
                             </allow-list>
 
                             <p>It is recommended that this setting not be changed from the default which will only expire WAL in conjunction with expiring full backups.</p>
@@ -2493,7 +2522,7 @@
                 <summary>Expire backups that exceed retention.</summary>
 
                 <text>
-                    <p><backrest/> does full backup rotation based on the retention type which can be a count or a time period. When a count is specified, then expiration is not concerned with when the backups were created but with how many must be retained. Differential backups are count-based but will always be expired when the full backup they depend on is expired. Incremental backups are not expired by retention independently &amp;mdash; they are always expired with their related full or differential backup. See sections <link page="user-guide" section="/retention/full">Full Backup Retention</link> and <link page="user-guide" section="/retention/diff">Differential Backup Retention</link> for details and examples.</p>
+                    <p><backrest/> does full backup rotation based on the retention type which can be a count or a time period. When a count is specified, then expiration is not concerned with when the backups were created but with how many must be retained. Differential backups are count-based but will always be expired when the full backup they depend on is expired. Incremental backups are expired with their related full or differential backup, or independently when <br-option>repo-retention-incr</br-option> is set. See sections <link page="user-guide" section="/retention/full">Full Backup Retention</link> and <link page="user-guide" section="/retention/diff">Differential Backup Retention</link> for details and examples.</p>
 
                     <p>Archived WAL is retained by default for backups that have not expired, however, although not recommended, this schedule can be modified per repository with the retention-archive options. See section <link page="user-guide" section="/retention/archive">Archive Retention</link> for details and examples.</p>
 

@@ -1927,6 +1927,32 @@ option:
     deprecate:
       retention-diff: {}
 
+  repo-retention-incr-type:
+    section: global
+    group: repo
+    type: string-id
+    default: full
+    allow-list:
+      - full
+      - diff
+    command:
+      backup: {}
+      expire: {}
+    command-role:
+      main: {}
+
+  repo-retention-incr:
+    section: global
+    group: repo
+    type: integer
+    required: false
+    allow-range: [1, 9999999]
+    command:
+      backup: {}
+      expire: {}
+    command-role:
+      main: {}
+
   repo-retention-archive-type:
     section: global
     type: string-id

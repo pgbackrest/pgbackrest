@@ -5410,6 +5410,67 @@ static const ParseRuleOption parseRuleOption[CFG_OPTION_TOTAL] =
         ),                                                                                             // opt/repo-retention-history
     ),                                                                                                 // opt/repo-retention-history
     // -----------------------------------------------------------------------------------------------------------------------------
+    PARSE_RULE_OPTION                                                                                     // opt/repo-retention-incr
+    (                                                                                                     // opt/repo-retention-incr
+        PARSE_RULE_OPTION_NAME("repo-retention-incr"),                                                    // opt/repo-retention-incr
+        PARSE_RULE_OPTION_TYPE(Integer),                                                                  // opt/repo-retention-incr
+        PARSE_RULE_OPTION_RESET(true),                                                                    // opt/repo-retention-incr
+        PARSE_RULE_OPTION_REQUIRED(false),                                                                // opt/repo-retention-incr
+        PARSE_RULE_OPTION_SECTION(Global),                                                                // opt/repo-retention-incr
+        PARSE_RULE_OPTION_GROUP_ID(Repo),                                                                 // opt/repo-retention-incr
+                                                                                                          // opt/repo-retention-incr
+        PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_LIST                                                    // opt/repo-retention-incr
+        (                                                                                                 // opt/repo-retention-incr
+            PARSE_RULE_OPTION_COMMAND(Backup)                                                             // opt/repo-retention-incr
+            PARSE_RULE_OPTION_COMMAND(Expire)                                                             // opt/repo-retention-incr
+        ),                                                                                                // opt/repo-retention-incr
+                                                                                                          // opt/repo-retention-incr
+        PARSE_RULE_OPTIONAL                                                                               // opt/repo-retention-incr
+        (                                                                                                 // opt/repo-retention-incr
+            PARSE_RULE_OPTIONAL_GROUP                                                                     // opt/repo-retention-incr
+            (                                                                                             // opt/repo-retention-incr
+                PARSE_RULE_OPTIONAL_ALLOW_RANGE                                                           // opt/repo-retention-incr
+                (                                                                                         // opt/repo-retention-incr
+                    PARSE_RULE_VAL_INT(1),                                                                // opt/repo-retention-incr
+                    PARSE_RULE_VAL_INT(9999999),                                                          // opt/repo-retention-incr
+                ),                                                                                        // opt/repo-retention-incr
+            ),                                                                                            // opt/repo-retention-incr
+        ),                                                                                                // opt/repo-retention-incr
+    ),                                                                                                    // opt/repo-retention-incr
+    // -----------------------------------------------------------------------------------------------------------------------------
+    PARSE_RULE_OPTION                                                                                // opt/repo-retention-incr-type
+    (                                                                                                // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_NAME("repo-retention-incr-type"),                                          // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_TYPE(StringId),                                                            // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_RESET(true),                                                               // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_REQUIRED(true),                                                            // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_SECTION(Global),                                                           // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_GROUP_ID(Repo),                                                            // opt/repo-retention-incr-type
+                                                                                                     // opt/repo-retention-incr-type
+        PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_LIST                                               // opt/repo-retention-incr-type
+        (                                                                                            // opt/repo-retention-incr-type
+            PARSE_RULE_OPTION_COMMAND(Backup)                                                        // opt/repo-retention-incr-type
+            PARSE_RULE_OPTION_COMMAND(Expire)                                                        // opt/repo-retention-incr-type
+        ),                                                                                           // opt/repo-retention-incr-type
+                                                                                                     // opt/repo-retention-incr-type
+        PARSE_RULE_OPTIONAL                                                                          // opt/repo-retention-incr-type
+        (                                                                                            // opt/repo-retention-incr-type
+            PARSE_RULE_OPTIONAL_GROUP                                                                // opt/repo-retention-incr-type
+            (                                                                                        // opt/repo-retention-incr-type
+                PARSE_RULE_OPTIONAL_ALLOW_LIST                                                       // opt/repo-retention-incr-type
+                (                                                                                    // opt/repo-retention-incr-type
+                    PARSE_RULE_VAL_STRID(full),                                                      // opt/repo-retention-incr-type
+                    PARSE_RULE_VAL_STRID(diff),                                                      // opt/repo-retention-incr-type
+                ),                                                                                   // opt/repo-retention-incr-type
+                                                                                                     // opt/repo-retention-incr-type
+                PARSE_RULE_OPTIONAL_DEFAULT                                                          // opt/repo-retention-incr-type
+                (                                                                                    // opt/repo-retention-incr-type
+                    PARSE_RULE_VAL_STRID(full),                                                      // opt/repo-retention-incr-type
+                ),                                                                                   // opt/repo-retention-incr-type
+            ),                                                                                       // opt/repo-retention-incr-type
+        ),                                                                                           // opt/repo-retention-incr-type
+    ),                                                                                               // opt/repo-retention-incr-type
+    // -----------------------------------------------------------------------------------------------------------------------------
     PARSE_RULE_OPTION                                                                                          // opt/repo-s3-bucket
     (                                                                                                          // opt/repo-s3-bucket
         PARSE_RULE_OPTION_NAME("repo-s3-bucket"),                                                              // opt/repo-s3-bucket
@@ -7915,6 +7976,8 @@ static const uint8_t optionResolveOrder[] =
     cfgOptRepoRetentionFull,                                                                                    // opt-resolve-order
     cfgOptRepoRetentionFullType,                                                                                // opt-resolve-order
     cfgOptRepoRetentionHistory,                                                                                 // opt-resolve-order
+    cfgOptRepoRetentionIncr,                                                                                    // opt-resolve-order
+    cfgOptRepoRetentionIncrType,                                                                                // opt-resolve-order
     cfgOptRepoTargetTime,                                                                                       // opt-resolve-order
     cfgOptRepoType,                                                                                             // opt-resolve-order
     cfgOptReport,                                                                                               // opt-resolve-order
