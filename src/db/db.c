@@ -763,13 +763,21 @@ dbWalSwitch(Db *const this)
         dbQueryColumn(this, STRDEF("select pg_catalog.pg_create_restore_point('" PROJECT_NAME " Archive Check')::text"));
 
         // Request a WAL segment switch
-        const String *const walFileName = pckReadStrP(
-            dbQueryColumn(this, STRDEF("select pg_catalog.pg_walfile_name(pg_catalog.pg_switch_wal())::text")));
+        PackRead *const read = dbQueryRow(
+            this,
+            STRDEF(
+                "select lsn::text as lsn,\n"
+                "       pg_catalog.pg_walfile_name(lsn)::text as wal_segment_name\n"
+                "  from pg_catalog.pg_switch_wal() as lsn"));
+        const uint64_t lsn = pgLsnFromStr(pckReadStrP(read));
+        const uint32_t timeline = pgTimelineFromWalSegment(pckReadStrP(read));
 
-        // Copy WAL segment name to the prior context
+        // Get the WAL segment from the lsn prior to the switch lsn. When the switch does nothing the switch lsn is the start of the
+        // current segment and PostgreSQL >= 17 returns the current segment name for that lsn. The segment name returned by
+        // PostgreSQL is only used to get the timeline.
         MEM_CONTEXT_PRIOR_BEGIN()
         {
-            result = strDup(walFileName);
+            result = pgLsnToWalSegment(timeline, lsn - 1, dbPgControl(this).walSegmentSize);
         }
         MEM_CONTEXT_PRIOR_END();
     }
