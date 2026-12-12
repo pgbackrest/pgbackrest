@@ -3099,15 +3099,16 @@ testRun(void)
             storageRepoIdxWrite(1), INFO_ARCHIVE_PATH_FILE, TEST_ARCHIVE_INFO_FORMAT_6(timeRotate), .format = REPOSITORY_FORMAT_6,
             .header = true, .cipherSpec = TEST_CIPHER_SPEC);
 
-        // Key 0 is the shared key and key 20181120-152138F is current. Key 20181105-152138F has no manifests.
+        // Key 0 is the shared key and key 20181120-152138F is current. Key 20181105-152138F has no manifests. Every backup set key
+        // is newer than the backup sets that use the shared key.
         InfoBackup *const infoBackupKey = infoBackupLoadFile(storageRepoIdx(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
-        infoBackupCipherSpecAdd(infoBackupKey, STRDEF("20171119-152138F"), cipherSpecGen(cipherTypeAes256Cbc, REPOSITORY_FORMAT_6));
+        infoBackupCipherSpecAdd(infoBackupKey, STRDEF("20181029-152138F"), cipherSpecGen(cipherTypeAes256Cbc, REPOSITORY_FORMAT_6));
         infoBackupCipherSpecAdd(infoBackupKey, STRDEF("20181105-152138F"), cipherSpecGen(cipherTypeAes256Cbc, REPOSITORY_FORMAT_6));
         infoBackupCipherSpecAdd(infoBackupKey, STRDEF("20181119-152850F"), cipherSpecGen(cipherTypeAes256Cbc, REPOSITORY_FORMAT_6));
         infoBackupCipherSpecAdd(infoBackupKey, STRDEF("20181120-152138F"), cipherSpecGen(cipherTypeAes256Cbc, REPOSITORY_FORMAT_6));
         infoBackupSaveFile(infoBackupKey, storageRepoIdxWrite(1), INFO_BACKUP_PATH_FILE_STR, TEST_CIPHER_SPEC);
 
-        // History manifest of a backup set with a key and of a backup set that uses the shared key
+        // History manifest of a backup set that uses the shared key and of a backup set with a key
         HRN_STORAGE_PUT_EMPTY(storageRepoIdxWrite(1), STORAGE_REPO_BACKUP "/backup.history/2017/20171119-152138F.manifest.gz");
         HRN_STORAGE_PUT_EMPTY(storageRepoIdxWrite(1), STORAGE_REPO_BACKUP "/backup.history/2018/20181029-152138F.manifest.gz");
 
@@ -3136,7 +3137,7 @@ testRun(void)
             "P00   INFO: [DRY-RUN] repo2: remove expired backup history path 2017\n"
             "P00   INFO: [DRY-RUN] repo2: remove expired backup history manifest 20181029-152138F.manifest.gz\n"
             "P00   INFO: [DRY-RUN] repo2: remove backup key id 0\n"
-            "P00   INFO: [DRY-RUN] repo2: remove backup key id 20171119-152138F");
+            "P00   INFO: [DRY-RUN] repo2: remove backup key id 20181029-152138F");
         TEST_BACKUP_KEY_TOTAL(4);
 
         hrnCfgArgRawZ(argListHistory, cfgOptPgPath, TEST_PATH "/pg");
@@ -3149,7 +3150,7 @@ testRun(void)
             "P00   INFO: repo2: remove expired backup history path 2017\n"
             "P00   INFO: repo2: remove expired backup history manifest 20181029-152138F.manifest.gz\n"
             "P00   INFO: repo2: remove backup key id 0\n"
-            "P00   INFO: repo2: remove backup key id 20171119-152138F");
+            "P00   INFO: repo2: remove backup key id 20181029-152138F");
         TEST_BACKUP_KEY_TOTAL(2);
         TEST_RESULT_STR_Z(
             cipherSpecMapIdCurrent(
