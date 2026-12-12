@@ -1042,6 +1042,12 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
             const time_t minTimestamp = time(NULL) - (time_t)(cfgOptionIdxUInt(cfgOptRepoRetentionHistory, repoIdx) * SEC_PER_DAY);
             const String *const minBackupLabel = backupLabelFormat(backupTypeFull, NULL, minTimestamp);
 
+            // Get the years of current backups
+            StringList *const currentYearList = strLstNew();
+
+            for (unsigned int currentIdx = 0; currentIdx < strLstSize(currentBackupList); currentIdx++)
+                strLstAddIfMissing(currentYearList, strSubN(strLstGet(currentBackupList, currentIdx), 0, 4));
+
             // Get all history years
             const StringList *const historyYearList = strLstSort(
                 storageListP(
@@ -1053,8 +1059,8 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
                 // Get all the backup history manifests
                 const String *const historyYear = strLstGet(historyYearList, historyYearIdx);
 
-                // If the entire year is less than the year of the minimum backup to retain, then remove completely the directory
-                if (strCmp(historyYear, strSubN(minBackupLabel, 0, 4)) < 0)
+                // Remove the year path when the year is before the year of the minimum backup to retain and has no current backups
+                if (strCmp(historyYear, strSubN(minBackupLabel, 0, 4)) < 0 && !strLstExists(currentYearList, historyYear))
                 {
                     LOG_INFO_FMT(
                         "%s: remove expired backup history path %s", cfgOptionGroupName(cfgOptGrpRepo, repoIdx), strZ(historyYear));
@@ -1068,7 +1074,7 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
                     }
                 }
                 // Else find and remove individual files
-                else if (strEq(historyYear, strSubN(minBackupLabel, 0, 4)))
+                else if (strCmp(historyYear, strSubN(minBackupLabel, 0, 4)) <= 0)
                 {
                     const StringList *const historyList = strLstSort(
                         storageListP(
