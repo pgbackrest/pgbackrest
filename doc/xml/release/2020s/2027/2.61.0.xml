@@ -69,6 +69,32 @@
 
                 <p><postgres/> requires a history file for a numeric <setting>recovery_target_timeline</setting> other than 1. <cmd>restore</cmd> did not check for the history file when the target timeline was the timeline of the backup. When the history file had been expired the restore succeeded but <postgres/> failed to start. A target timeline equal to the timeline of the backup is now set to <id>current</id>.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2942"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>expire</cmd> removing backup history manifests of unexpired backups.</p>
+
+                <p>Each <path>backup.history</path> year path older than the <br-option>repo-retention-history</br-option> limit was removed, including the manifests of backups that had not expired. The manifests of unexpired backups are now always kept.</p>
+            </release-item>
+
+            <release-item>
+                <github-pull-request id="2941"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix backup history expiration with multiple repositories.</p>
+
+                <p>When <cmd>expire</cmd> processed more than one repository, expired <path>backup.history</path> manifests were found by listing the first configured repository and then removed from each repository. Manifests that existed only on another repository were never removed by <br-option>repo-retention-history</br-option>.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>
