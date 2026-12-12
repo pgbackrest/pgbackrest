@@ -19,6 +19,8 @@ typedef struct LockData
     const Variant *percentComplete;                                 // Percentage of backup complete * 100 (when not NULL)
     const Variant *sizeComplete;                                    // Completed size of the backup in bytes
     const Variant *size;                                            // Total size of the backup in bytes
+    time_t timeProgress;                                            // Time the lock was last updated (0 when not available)
+    time_t timeStart;                                               // Time the lock was acquired (0 when not available)
 } LockData;
 
 #include "common/time.h"

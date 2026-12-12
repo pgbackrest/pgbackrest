@@ -65,6 +65,7 @@ VARIANT_STRDEF_STATIC(KEY_DELTA_MAP_VAR,                            "delta-map")
 VARIANT_STRDEF_STATIC(KEY_DESTINATION_VAR,                          "destination");
 VARIANT_STRDEF_STATIC(KEY_NAME_VAR,                                 "name");
 VARIANT_STRDEF_STATIC(KEY_OID_VAR,                                  "oid");
+VARIANT_STRDEF_STATIC(KEY_PROGRESS_VAR,                             "progress");
 VARIANT_STRDEF_STATIC(KEY_REPO_KEY_VAR,                             "repo-key");
 VARIANT_STRDEF_STATIC(KEY_SIZE_VAR,                                 "size");
 VARIANT_STRDEF_STATIC(KEY_SIZE_MAP_VAR,                             "size-map");
@@ -121,6 +122,8 @@ typedef struct InfoStanzaLock
     bool held;                                                      // Is lock held on the system where info command is run?
     uint64_t sizeComplete;                                          // Completed size of the backup/restore in bytes
     uint64_t size;                                                  // Total size of the backup/restore in bytes
+    time_t timeProgress;                                            // Time the lock was last updated (0 when not available)
+    time_t timeStart;                                               // Time the lock was acquired (0 when not available)
 } InfoStanzaLock;
 
 #define FUNCTION_LOG_INFO_STANZA_LOCK_TYPE                                                                                         \
@@ -259,6 +262,16 @@ stanzaStatusBackupLockAdd(
                     kvPut(varKv(repoLockInfo), REPO_KEY_KEY_VAR, VARUINT(repoList[repoIdx].key));
                     kvPut(varKv(repoLockInfo), STATUS_KEY_LOCK_SIZE_VAR, VARUINT64(lock->size));
                     kvPut(varKv(repoLockInfo), STATUS_KEY_LOCK_SIZE_COMPLETE_VAR, VARUINT64(lock->sizeComplete));
+
+                    // Add lock times when available, i.e. the lock is not held by a prior version
+                    if (lock->timeStart != 0)
+                    {
+                        KeyValue *const timeInfo = kvPutKv(varKv(repoLockInfo), BACKUP_KEY_TIMESTAMP_VAR);
+
+                        kvPut(timeInfo, KEY_PROGRESS_VAR, VARUINT64((uint64_t)lock->timeProgress));
+                        kvPut(timeInfo, KEY_START_VAR, VARUINT64((uint64_t)lock->timeStart));
+                    }
+
                     varLstAdd(repoLockList, repoLockInfo);
 
                     sizeTotal += lock->size;
@@ -1426,6 +1439,9 @@ infoUpdateStanzaLock(
     if (lockResult.status == lockReadStatusValid)
     {
         stanzaLock->held = true;
+
+        stanzaLock->timeProgress = lockResult.data.timeProgress;
+        stanzaLock->timeStart = lockResult.data.timeStart;
 
         if (lockResult.data.size != NULL)
         {
