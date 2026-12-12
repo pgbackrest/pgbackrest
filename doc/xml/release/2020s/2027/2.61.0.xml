@@ -133,6 +133,9 @@
                 <commit subject="Remove archive keys no longer required by retained WAL.">
                     <github-pull-request id="2933"/>
                 </commit>
+                <commit subject="Error on a missing backup set key instead of using the shared key.">
+                    <github-pull-request id="2943"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>
