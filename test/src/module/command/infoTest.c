@@ -323,9 +323,12 @@ testRun(void)
             HRN_FORK_CHILD_BEGIN()
             {
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(
                     lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1)), true, "create backup/expire lock");
 
+                hrnTimeMSecSetOne(1765190060000);
                 TEST_RESULT_BOOL(
                     lockAcquireP(cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1)), true, "create restore lock");
 
@@ -391,8 +394,8 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":2,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true},"
-                                    "\"restore\":{\"held\":true}"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190000}},"
+                                    "\"restore\":{\"held\":true,\"timestamp\":{\"start\":1765190060}}"
                                 "},"
                                 "\"message\":\"no valid backups\""
                             "}"
@@ -548,10 +551,14 @@ testRun(void)
             {
                 String *lockFileName = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1);
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("777-afafafaf"));
+
+                hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create backup/expire lock");
                 TEST_RESULT_VOID(lockWriteP(lockFileName), "write lock data");
 
                 String *lockFileNameRestore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1);
+
+                hrnTimeMSecSetOne(1765190060000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileNameRestore), true, "create restore lock");
                 TEST_RESULT_VOID(lockWriteP(lockFileNameRestore), "write lock data");
 
@@ -702,8 +709,8 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true},"
-                                    "\"restore\":{\"held\":true}"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190000}},"
+                                    "\"restore\":{\"held\":true,\"timestamp\":{\"start\":1765190060}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -722,8 +729,8 @@ testRun(void)
                             "\"status\":{"
                                 "\"code\":0,"
                                 "\"lock\":{"
-                                    "\"backup\":{\"held\":true},"
-                                    "\"restore\":{\"held\":true}"
+                                    "\"backup\":{\"held\":true,\"timestamp\":{\"start\":1765190000}},"
+                                    "\"restore\":{\"held\":true,\"timestamp\":{\"start\":1765190060}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -1248,6 +1255,8 @@ testRun(void)
             {
                 String *lockFileName = cmdLockFileName(STRDEF("stanza4"), lockTypeRestore, 1);
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190120000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1604,7 +1613,7 @@ testRun(void)
                                             "{\"key\":1,\"size\":3159000,\"size-cplt\":1435765,"
                                             "\"timestamp\":{\"progress\":1765190030,\"start\":1765190000}}"
                                         "],"
-                                        "\"size\":3159000,\"size-cplt\":1435765"
+                                        "\"size\":3159000,\"size-cplt\":1435765,\"timestamp\":{\"start\":1765190000}"
                                     "},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
@@ -1737,7 +1746,8 @@ testRun(void)
                                 "\"code\":4,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
+                                    "\"timestamp\":{\"start\":1765190120}}"
                                 "},"
                                 "\"message\":\"different across repos\""
                             "}"
@@ -1774,7 +1784,7 @@ testRun(void)
                                             "{\"key\":1,\"size\":3159000,\"size-cplt\":1435765,"
                                             "\"timestamp\":{\"progress\":1765190030,\"start\":1765190000}}"
                                         "],"
-                                        "\"size\":3159000,\"size-cplt\":1435765"
+                                        "\"size\":3159000,\"size-cplt\":1435765,\"timestamp\":{\"start\":1765190000}"
                                     "},"
                                     "\"restore\":{\"held\":false}"
                                 "},"
@@ -1798,7 +1808,8 @@ testRun(void)
                                 "\"code\":0,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
+                                    "\"timestamp\":{\"start\":1765190120}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -1824,6 +1835,7 @@ testRun(void)
 
                 String *lockFileStanza1Repo1 = cmdLockFileName(STRDEF("stanza1"), lockTypeBackup, 1);
 
+                // Backup lock was acquired earlier on repo1 and restore lock earlier on repo2
                 hrnTimeMSecSetOne(1765190000000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1), true, "create backup/expire lock");
                 hrnTimeMSecSetOne(1765190080000);
@@ -1845,6 +1857,8 @@ testRun(void)
                     "write lock data");
 
                 String *lockFileStanza1Repo1Restore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 1);
+
+                hrnTimeMSecSetOne(1765190020000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1Restore), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1853,6 +1867,8 @@ testRun(void)
                     "write lock data");
 
                 String *lockFileStanza1Repo2Restore = cmdLockFileName(STRDEF("stanza1"), lockTypeRestore, 2);
+
+                hrnTimeMSecSetOne(1765190010000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo2Restore), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -1883,6 +1899,8 @@ testRun(void)
                 String *lockFileName = cmdLockFileName(STRDEF("stanza4"), lockTypeRestore, 1);
 
                 lockInit(cfgOptionStr(cfgOptLockPath), STRDEF("999-ffffffff"));
+
+                hrnTimeMSecSetOne(1765190120000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create restore lock");
                 TEST_RESULT_VOID(
                     lockWriteP(
@@ -2039,9 +2057,10 @@ testRun(void)
                                             "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
                                             "\"timestamp\":{\"progress\":1765190090,\"start\":1765190060}}"
                                         "],"
-                                        "\"size\":6318000,\"size-cplt\":4124080"
+                                        "\"size\":6318000,\"size-cplt\":4124080,\"timestamp\":{\"start\":1765190000}"
                                     "},"
-                                    "\"restore\":{\"held\":true,\"size\":6318000,\"size-cplt\":4124080}"
+                                    "\"restore\":{\"held\":true,\"size\":6318000,\"size-cplt\":4124080,"
+                                    "\"timestamp\":{\"start\":1765190010}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -2078,7 +2097,8 @@ testRun(void)
                                 "\"code\":0,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
+                                    "\"timestamp\":{\"start\":1765190120}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -2120,9 +2140,10 @@ testRun(void)
                                             "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
                                             "\"timestamp\":{\"progress\":1765190090,\"start\":1765190060}}"
                                         "],"
-                                        "\"size\":3159000,\"size-cplt\":2369250"
+                                        "\"size\":3159000,\"size-cplt\":2369250,\"timestamp\":{\"start\":1765190060}"
                                     "},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":2369250}"
+                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":2369250,"
+                                    "\"timestamp\":{\"start\":1765190010}}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"

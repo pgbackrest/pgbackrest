@@ -200,6 +200,20 @@ infoStanzaErrorAdd(InfoRepoData *const repoList, const ErrorType *const type, co
 }
 
 /***********************************************************************************************************************************
+Get the earliest of two lock start times, where 0 means the start time is not available
+***********************************************************************************************************************************/
+static time_t
+infoLockTimeStartMin(const time_t timeStart, const time_t timeStartNew)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(TIME, timeStart);
+        FUNCTION_TEST_PARAM(TIME, timeStartNew);
+    FUNCTION_TEST_END();
+
+    FUNCTION_TEST_RETURN(TIME, timeStartNew != 0 && (timeStart == 0 || timeStartNew < timeStart) ? timeStartNew : timeStart);
+}
+
+/***********************************************************************************************************************************
 Add lock information to the target key-value
 ***********************************************************************************************************************************/
 static void
@@ -207,6 +221,10 @@ stanzaStatusLockAdd(KeyValue *targetKv, const Variant *const lockKey, const Info
 {
     KeyValue *const lockKv = kvPutKv(targetKv, lockKey);
     kvPut(lockKv, STATUS_KEY_LOCK_HELD_VAR, VARBOOL(lock->held));
+
+    // Add lock start time when available
+    if (lock->timeStart != 0)
+        kvPut(kvPutKv(lockKv, BACKUP_KEY_TIMESTAMP_VAR), KEY_START_VAR, VARUINT64((uint64_t)lock->timeStart));
 
     if (lock->size != 0)
     {
@@ -240,6 +258,7 @@ stanzaStatusBackupLockAdd(
 
     KeyValue *const lockKv = kvPutKv(targetKv, STATUS_KEY_LOCK_BACKUP_VAR);
     bool held = false;
+    time_t timeStart = 0;
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
@@ -256,6 +275,9 @@ stanzaStatusBackupLockAdd(
             {
                 held = true;
 
+                // Report the earliest start time across all repos
+                timeStart = infoLockTimeStartMin(timeStart, lock->timeStart);
+
                 if (lock->size != 0)
                 {
                     Variant *const repoLockInfo = varNewKv(kvNew());
@@ -263,7 +285,7 @@ stanzaStatusBackupLockAdd(
                     kvPut(varKv(repoLockInfo), STATUS_KEY_LOCK_SIZE_VAR, VARUINT64(lock->size));
                     kvPut(varKv(repoLockInfo), STATUS_KEY_LOCK_SIZE_COMPLETE_VAR, VARUINT64(lock->sizeComplete));
 
-                    // Add lock times when available, i.e. the lock is not held by a prior version
+                    // Add lock times when available
                     if (lock->timeStart != 0)
                     {
                         KeyValue *const timeInfo = kvPutKv(varKv(repoLockInfo), BACKUP_KEY_TIMESTAMP_VAR);
@@ -282,6 +304,9 @@ stanzaStatusBackupLockAdd(
 
         // Report backup progress aggregated across all repos
         kvPut(lockKv, STATUS_KEY_LOCK_HELD_VAR, VARBOOL(held));
+
+        if (timeStart != 0)
+            kvPut(kvPutKv(lockKv, BACKUP_KEY_TIMESTAMP_VAR), KEY_START_VAR, VARUINT64((uint64_t)timeStart));
 
         if (!varLstEmpty(repoLockList))
         {
@@ -1441,7 +1466,9 @@ infoUpdateStanzaLock(
         stanzaLock->held = true;
 
         stanzaLock->timeProgress = lockResult.data.timeProgress;
-        stanzaLock->timeStart = lockResult.data.timeStart;
+
+        // Report the earliest start time when locks are held on more than one repo
+        stanzaLock->timeStart = infoLockTimeStartMin(stanzaLock->timeStart, lockResult.data.timeStart);
 
         if (lockResult.data.size != NULL)
         {
