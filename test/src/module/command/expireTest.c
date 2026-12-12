@@ -1757,7 +1757,7 @@ testRun(void)
             "P00   INFO: repo1: remove expired backup history manifest 20181029-152138F.manifest.gz");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("expire backup history manifests older than 20 days using backup config");
+        TEST_TITLE("expire backup history manifests of expired backups using backup config");
 
         // Add 21 day-old full backup
         HRN_STORAGE_PUT_EMPTY(storageRepoWrite(), STORAGE_REPO_BACKUP "/backup.history/2018/20181029-152138F.manifest.gz");
@@ -1765,6 +1765,9 @@ testRun(void)
         // Add one year old full backup
         HRN_STORAGE_PUT_EMPTY(storageRepoWrite(), STORAGE_REPO_BACKUP "/backup.history/2017/20171119-152138F.manifest.gz");
 
+        argList = strLstDup(argListBase);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionFull, "2");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionHistory, "0");
         hrnCfgArgRawZ(argList, cfgOptPgPath, TEST_PATH "/pg");
         HRN_CFG_LOAD(cfgCmdBackup, argList);
 
@@ -1773,20 +1776,18 @@ testRun(void)
         TEST_STORAGE_LIST(
             storageRepo(), STORAGE_REPO_BACKUP "/backup.history",
             "2018/\n"
-            // 14 day-old history manifest
-            "2018/20181105-152138F.manifest.gz\n"
             // Manifests for current backups are kept
             "2018/20181119-152138F.manifest.gz\n"
             "2018/20181119-152900F.manifest.gz\n"
-            "2018/20181119-152900F_20181119-152500I.manifest.gz\n"
-            "2019/\n"
-            "2019/20191119-152138F.manifest.gz\n");
+            "2018/20181119-152900F_20181119-152500I.manifest.gz\n");
 
         TEST_RESULT_LOG(
             "P00   INFO: repo1: 9.4-1 no archive to remove\n"
             "P00   INFO: repo1: 10-2 no archive to remove\n"
             "P00   INFO: repo1: remove expired backup history path 2017\n"
-            "P00   INFO: repo1: remove expired backup history manifest 20181029-152138F.manifest.gz");
+            "P00   INFO: repo1: remove expired backup history manifest 20181105-152138F.manifest.gz\n"
+            "P00   INFO: repo1: remove expired backup history manifest 20181029-152138F.manifest.gz\n"
+            "P00   INFO: repo1: remove expired backup history path 2019");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("archive-expire-before valid WAL segment name");
