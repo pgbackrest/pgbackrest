@@ -6,6 +6,23 @@
 
         <release-bug-list>
             <release-item>
+                <github-issue id="2926"/>
+                <github-pull-request id="2927"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="jorge.b"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="jorge.b"/>
+                </release-item-contributor-list>
+
+                <p>Fix async <cmd>archive-push</cmd> not pushing to healthy repositories after a repository error.</p>
+
+                <p>Since v2.59.0 the async process stopped after any error, including an error on only one of several repositories. Each run started again at the WAL that failed so the healthy repositories received no more WAL until the failed repository recovered. A repository that errors is now skipped for the rest of the run and WAL is pushed to the remaining repositories. WAL already in all remaining repositories is skipped and does not count against <setting>archive-push-batch-size</setting>. <postgres/> still receives the error and keeps the WAL in <path>pg_wal</path> until it has been pushed to all repositories.</p>
+            </release-item>
+
+            <release-item>
                 <github-issue id="705"/>
                 <github-issue id="2893"/>
                 <github-pull-request id="2906"/>
@@ -52,6 +69,47 @@
 
                 <p><postgres/> requires a history file for a numeric <setting>recovery_target_timeline</setting> other than 1. <cmd>restore</cmd> did not check for the history file when the target timeline was the timeline of the backup. When the history file had been expired the restore succeeded but <postgres/> failed to start. A target timeline equal to the timeline of the backup is now set to <id>current</id>.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2942"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>expire</cmd> removing backup history manifests of unexpired backups.</p>
+
+                <p>Each <path>backup.history</path> year path older than the <br-option>repo-retention-history</br-option> limit was removed, including the manifests of backups that had not expired. The manifests of unexpired backups are now always kept.</p>
+            </release-item>
+
+            <release-item>
+                <github-pull-request id="2941"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix backup history expiration with multiple repositories.</p>
+
+                <p>When <cmd>expire</cmd> processed more than one repository, expired <path>backup.history</path> manifests were found by listing the first configured repository and then removed from each repository. Manifests that existed only on another repository were never removed by <br-option>repo-retention-history</br-option>.</p>
+            </release-item>
+
+            <release-item>
+                <github-issue id="2939"/>
+                <github-pull-request id="2940"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="mogadanielmk5"/>
+                    <release-item-contributor id="stefan.fercot"/>
+                    <release-item-reviewer id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>check</cmd> timeout after a concurrent WAL switch on <postgres/> &gt;= 17.</p>
+
+                <p><cmd>check</cmd> creates a restore point and then switches WAL to get the segment to wait for in the archive. When the WAL was switched between the two queries, e.g. by <setting>archive_timeout</setting>, the switch did nothing and <postgres/> &gt;= 17 returned the name of the current segment. That segment was still open so <cmd>check</cmd> failed with an archive timeout error even though archiving was working. <cmd>check</cmd> now waits for the prior segment in this case.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>
@@ -86,6 +144,12 @@
                 </commit>
                 <commit subject="Add a key check to format 6 files encrypted with the passphrase.">
                     <github-pull-request id="2924"/>
+                </commit>
+                <commit subject="Remove archive keys no longer required by retained WAL.">
+                    <github-pull-request id="2933"/>
+                </commit>
+                <commit subject="Error on a missing backup set key instead of using the shared key.">
+                    <github-pull-request id="2943"/>
                 </commit>
 
                 <release-item-contributor-list>

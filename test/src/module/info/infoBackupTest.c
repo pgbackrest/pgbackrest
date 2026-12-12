@@ -137,6 +137,9 @@ testRun(void)
         TEST_RESULT_STR_Z(
             strNewBuf(cipherSpecPass(infoBackupCipherSpecManifest(infoBackup, STRDEF("20261016-120000F")))),
             "zWa/6Xtp-IVZC5444yXB+cgFDFl7MxGlgkZSaoPvTGirhPygu4jOKOXf9LO4vjfO", "shared key");
+        TEST_ERROR(
+            infoBackupCipherSpecManifest(infoBackup, STRDEF("20261018-120000F_20261019-120000I")), CryptoError,
+            "unable to find key for backup set '20261018-120000F_20261019-120000I'");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("add pg info");

@@ -63,6 +63,30 @@ cipherSpecGen(const CipherType cipherType, const unsigned int format)
     FUNCTION_TEST_RETURN(CIPHER_SPEC, result);
 }
 
+/**********************************************************************************************************************************/
+FN_EXTERN time_t
+cipherRotateTime(const InfoBackup *const infoBackup)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(INFO_BACKUP, infoBackup);
+    FUNCTION_TEST_END();
+
+    ASSERT(infoBackup != NULL);
+
+    time_t result = time(NULL);
+
+    // Use the start time of the newest backup when it is later than the current time
+    if (infoBackupDataTotal(infoBackup) > 0)
+    {
+        const time_t backupStart = infoBackupData(infoBackup, infoBackupDataTotal(infoBackup) - 1).backupTimestampStart;
+
+        if (backupStart > result)
+            result = backupStart;
+    }
+
+    FUNCTION_TEST_RETURN(TIME, result);
+}
+
 /***********************************************************************************************************************************
 Does the passphrase look randomly generated? It must be hex, base64, or unpadded base64url that decodes to at least 256 bits, the
 decoded bytes must not all be text, and there must be enough distinct byte values and enough distinct differences between adjacent
