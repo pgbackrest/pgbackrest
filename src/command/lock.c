@@ -89,9 +89,6 @@ cmdLockAcquire(const LockAcquireParam param)
 
     bool result = true;
 
-    // Don't allow return on no lock when locking more than one file. This makes cleanup difficult and there are no known use cases.
-    ASSERT(!param.returnOnNoLock || cfgLockType() != lockTypeAll);
-
     // Don't allow another lock if one is already held
     if (cmdLockLocal.held)
         THROW(AssertError, "lock is already held by this process");
@@ -102,7 +99,15 @@ cmdLockAcquire(const LockAcquireParam param)
         const StringList *const lockList = cfgOptionTest(cfgOptLock) ? strLstNewVarLst(cfgOptionLst(cfgOptLock)) : cmdLockList();
 
         for (unsigned int lockListIdx = 0; lockListIdx < strLstSize(lockList); lockListIdx++)
-            result = lockAcquire(strLstGet(lockList, lockListIdx), param);
+        {
+            // Release locks already acquired when a lock cannot be acquired
+            if (!lockAcquire(strLstGet(lockList, lockListIdx), param))
+            {
+                lockReleaseP(.returnOnNoLock = true);
+                result = false;
+                break;
+            }
+        }
     }
     MEM_CONTEXT_TEMP_END();
 
