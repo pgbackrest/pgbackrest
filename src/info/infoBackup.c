@@ -445,7 +445,8 @@ infoBackupCipherSpecManifest(const InfoBackup *const this, const String *const b
         const CipherSpecMap *const cipherSpecMap = infoCipherSpecMap(infoPgInfo(infoBackupPg(this)));
 
         // Key of the backup set by the label of the full backup
-        result = cipherSpecMapFind(cipherSpecMap, strSubN(backupLabel, 0, DATE_TIME_LEN + 1));
+        const String *const backupLabelFull = strSubN(backupLabel, 0, DATE_TIME_LEN + 1);
+        result = cipherSpecMapFind(cipherSpecMap, backupLabelFull);
 
         // Else the shared key
         if (result == NULL)
@@ -453,6 +454,16 @@ infoBackupCipherSpecManifest(const InfoBackup *const this, const String *const b
             // Error when there are keys but no shared key
             if (!cipherSpecMapEmpty(cipherSpecMap) && cipherSpecMapFind(cipherSpecMap, CIPHER_SPEC_MAP_ID_DEFAULT_STR) == NULL)
                 THROW_FMT(CryptoError, "unable to find key for backup set '%s'", strZ(backupLabel));
+
+            // Error when a backup set key is older than the backup set. A backup set that uses the shared key is older than every
+            // backup set key.
+            for (unsigned int keyIdx = 0; keyIdx < cipherSpecMapSize(cipherSpecMap); keyIdx++)
+            {
+                const String *const keyId = cipherSpecMapGetIdx(cipherSpecMap, keyIdx)->id;
+
+                if (!strEq(keyId, CIPHER_SPEC_MAP_ID_DEFAULT_STR) && strCmp(keyId, backupLabelFull) < 0)
+                    THROW_FMT(CryptoError, "unable to find key for backup set '%s'", strZ(backupLabel));
+            }
 
             result = infoBackupCipherSpec(this);
         }
