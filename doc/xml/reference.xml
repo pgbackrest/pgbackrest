@@ -1067,6 +1067,8 @@
                             <p>Set <setting>repo-retention-history</setting> to define the number of days of backup history manifests to retain. Unexpired backups are always kept in the backup history. Specify <br-option>repo-retention-history=0</br-option> to retain the backup history only for unexpired backups.</p>
 
                             <p>When a full backup history manifest is expired, all differential and incremental backup history manifests associated with the full backup also expire.</p>
+
+                            <p>At <br-option>repo-format</br-option> 6 or higher an encrypted repository stores a key for each backup set in <file>backup.info</file>. The key of a backup set is kept until the backup set and all of its backup history manifests have expired.</p>
                         </text>
 
                         <example>365</example>
