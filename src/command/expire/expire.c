@@ -1342,7 +1342,7 @@ cmdExpire(void)
 
                     expireDiffBackup(infoBackup, repoIdx);
 
-                    // Expire incrementals last so only the backups that remain are counted for retention
+                    // Expire incrementals after full and differential backups
                     expireIncrBackup(infoBackup, repoIdx);
                 }
 
