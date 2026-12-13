@@ -927,6 +927,25 @@ testRun(void)
             "P00   WARN: invalid backup '20190818-084666F' cannot be added to current backups\n"
             "P00   WARN: invalid backup '20190818-084777F' cannot be added to current backups\n"
             "P00   WARN: invalid backup '20190923-164324F_20190925-084502I' cannot be added to current backups");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("infoBackupReconstruct() - backup without a backup set key not added");
+
+        // The only backup set key is older than every backup on disk
+        TEST_ASSIGN(infoBackup, infoBackupLoadFile(storageRepo(), INFO_BACKUP_PATH_FILE_STR, cipherSpecNewNone()), "load");
+        infoBackupFormatSet(infoBackup, REPOSITORY_FORMAT_6);
+        infoBackupCipherSpecAdd(
+            infoBackup, STRDEF("20190101-000000F"),
+            cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("setkey"), .digest = hashTypeSha256));
+
+        TEST_RESULT_VOID(infoBackupReconstruct(infoBackup, storageRepo()), "reconstruct");
+        TEST_RESULT_STRLST_Z(infoBackupDataLabelList(infoBackup, NULL), "20190923-164324F\n", "no backups added");
+        TEST_RESULT_LOG(
+            "P00   WARN: backup '20190818-084444F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190818-084555F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190818-084666F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190818-084777F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190923-164324F_20190925-084502I' has no backup set key and cannot be added to current backups");
     }
 
     // *****************************************************************************************************************************
