@@ -1323,7 +1323,6 @@ option:
     allow-list:
       - fsync
       - syncfs: HAVE_SYNCFS
-    beta: true
     command:
       restore: {}
     command-role:

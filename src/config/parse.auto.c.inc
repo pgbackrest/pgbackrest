@@ -6668,7 +6668,6 @@ static const ParseRuleOption parseRuleOption[CFG_OPTION_TOTAL] =
     (                                                                                                     // opt/restore-sync-method
         PARSE_RULE_OPTION_NAME("restore-sync-method"),                                                    // opt/restore-sync-method
         PARSE_RULE_OPTION_TYPE(StringId),                                                                 // opt/restore-sync-method
-        PARSE_RULE_OPTION_BETA(true),                                                                     // opt/restore-sync-method
         PARSE_RULE_OPTION_RESET(true),                                                                    // opt/restore-sync-method
         PARSE_RULE_OPTION_REQUIRED(true),                                                                 // opt/restore-sync-method
         PARSE_RULE_OPTION_SECTION(Global),                                                                // opt/restore-sync-method
