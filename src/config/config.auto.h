@@ -148,7 +148,7 @@ Option constants
 #define CFGOPT_VERBOSE                                              "verbose"
 #define CFGOPT_VERSION                                              "version"
 
-#define CFG_OPTION_TOTAL                                            208
+#define CFG_OPTION_TOTAL                                            210
 
 /***********************************************************************************************************************************
 Option value constants
@@ -352,6 +352,11 @@ Option value constants
 #define CFGOPTVAL_REPO_RETENTION_FULL_TYPE_TIME                     1
 #define CFGOPTVAL_REPO_RETENTION_FULL_TYPE_TIME_STRID               STRID5S("time", 1, 0x2b5344)
 #define CFGOPTVAL_REPO_RETENTION_FULL_TYPE_TIME_Z                   "time"
+
+#define CFGOPTVAL_REPO_RETENTION_INCR_TYPE_DIFF                     STRID5("diff", 0x319240)
+#define CFGOPTVAL_REPO_RETENTION_INCR_TYPE_DIFF_Z                   "diff"
+#define CFGOPTVAL_REPO_RETENTION_INCR_TYPE_FULL                     STRID5("full", 0x632a60)
+#define CFGOPTVAL_REPO_RETENTION_INCR_TYPE_FULL_Z                   "full"
 
 #define CFGOPTVAL_REPO_S3_KEY_TYPE_SHARED                           0
 #define CFGOPTVAL_REPO_S3_KEY_TYPE_SHARED_STRID                     STRID5S("shared", 0, 0x85905132)
@@ -640,6 +645,8 @@ typedef enum
     cfgOptRepoRetentionFull,
     cfgOptRepoRetentionFullType,
     cfgOptRepoRetentionHistory,
+    cfgOptRepoRetentionIncr,
+    cfgOptRepoRetentionIncrType,
     cfgOptRepoS3Bucket,
     cfgOptRepoS3Endpoint,
     cfgOptRepoS3Key,
