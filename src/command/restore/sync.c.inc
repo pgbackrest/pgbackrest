@@ -28,13 +28,15 @@ typedef struct RestoreSync
 Close the descriptors without syncing them. Close errors are ignored.
 ***********************************************************************************************************************************/
 static void
-restoreSyncFreeResource(void *const data)
+restoreSyncFreeResource(THIS_VOID)
 {
-    RestoreSync *const this = data;
+    THIS(RestoreSync);
 
-    FUNCTION_TEST_BEGIN();
-        FUNCTION_TEST_PARAM_P(VOID, this);
-    FUNCTION_TEST_END();
+    FUNCTION_LOG_BEGIN(logLevelTrace);
+        FUNCTION_LOG_PARAM(RESTORE_SYNC, this);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
 
     for (unsigned int fileSystemIdx = 0; fileSystemIdx < lstSize(this->fileSystemList); fileSystemIdx++)
     {
@@ -44,7 +46,7 @@ restoreSyncFreeResource(void *const data)
             (void)close(fileSystem->fd);
     }
 
-    FUNCTION_TEST_RETURN_VOID();
+    FUNCTION_LOG_RETURN_VOID();
 }
 
 /***********************************************************************************************************************************
