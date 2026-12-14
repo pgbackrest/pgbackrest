@@ -79,8 +79,10 @@ class TestJob:
             path_ccache,
         )
 
+        # Set the open-file limit rather than take the Docker host's default, because tests use fds above FD_SETSIZE and cannot
+        # raise the limit themselves under valgrind
         exec_one(
-            "docker run%s -itd -h %s-test --name=%s -v %s:%s%s -v %s:%s -v %s:%s %s"
+            "docker run%s -itd --ulimit nofile=1048576 -h %s-test --name=%s -v %s:%s%s -v %s:%s -v %s:%s %s"
             % (
                 "" if config.vm_arch is None else " --platform linux/%s" % config.vm_arch,
                 self.run.vm,
