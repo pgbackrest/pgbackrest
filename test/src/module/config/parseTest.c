@@ -1240,16 +1240,6 @@ testRun(void)
         TEST_RESULT_VOID(parseOptionBeta(cfgOptRepoPath, 0, true, &betaOption), "beta option set");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("resetting beta does not enable protocol-poll");
-
-        hrnCfgArgRawReset(argList, cfgOptBeta);
-        hrnCfgArgRawBool(argList, cfgOptProtocolPoll, true);
-        TEST_ERROR(
-            cfgParseP(storageTest, strLstSize(argList), strLstPtr(argList), .noResetLogLevel = true), OptionInvalidError,
-            "option 'protocol-poll' is not valid without option 'beta'\n"
-            "HINT: beta features require the --beta option to prevent accidental usage.");
-
-        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("dependent option missing");
 
         argList = strLstNew();

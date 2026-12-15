@@ -3719,31 +3719,6 @@ static const ParseRuleOption parseRuleOption[CFG_OPTION_TOTAL] =
         ),                                                                                                        // opt/process-max
     ),                                                                                                            // opt/process-max
     // -----------------------------------------------------------------------------------------------------------------------------
-    PARSE_RULE_OPTION                                                                                           // opt/protocol-poll
-    (                                                                                                           // opt/protocol-poll
-        PARSE_RULE_OPTION_NAME("protocol-poll"),                                                                // opt/protocol-poll
-        PARSE_RULE_OPTION_TYPE(Boolean),                                                                        // opt/protocol-poll
-        PARSE_RULE_OPTION_BETA(true),                                                                           // opt/protocol-poll
-        PARSE_RULE_OPTION_NEGATE(true),                                                                         // opt/protocol-poll
-        PARSE_RULE_OPTION_RESET(true),                                                                          // opt/protocol-poll
-        PARSE_RULE_OPTION_REQUIRED(true),                                                                       // opt/protocol-poll
-        PARSE_RULE_OPTION_SECTION(Global),                                                                      // opt/protocol-poll
-                                                                                                                // opt/protocol-poll
-        PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_OPT(ProcessMax),                                              // opt/protocol-poll
-        PARSE_RULE_OPTION_COMMAND_ROLE_ASYNC_VALID_OPT(ProcessMax),                                             // opt/protocol-poll
-                                                                                                                // opt/protocol-poll
-        PARSE_RULE_OPTIONAL                                                                                     // opt/protocol-poll
-        (                                                                                                       // opt/protocol-poll
-            PARSE_RULE_OPTIONAL_GROUP                                                                           // opt/protocol-poll
-            (                                                                                                   // opt/protocol-poll
-                PARSE_RULE_OPTIONAL_DEFAULT                                                                     // opt/protocol-poll
-                (                                                                                               // opt/protocol-poll
-                    PARSE_RULE_VAL_BOOL_FALSE,                                                                  // opt/protocol-poll
-                ),                                                                                              // opt/protocol-poll
-            ),                                                                                                  // opt/protocol-poll
-        ),                                                                                                      // opt/protocol-poll
-    ),                                                                                                          // opt/protocol-poll
-    // -----------------------------------------------------------------------------------------------------------------------------
     PARSE_RULE_OPTION                                                                                        // opt/protocol-timeout
     (                                                                                                        // opt/protocol-timeout
         PARSE_RULE_OPTION_NAME("protocol-timeout"),                                                          // opt/protocol-timeout
@@ -7919,7 +7894,6 @@ static const uint8_t optionResolveOrder[] =
     cfgOptPriority,                                                                                             // opt-resolve-order
     cfgOptProcess,                                                                                              // opt-resolve-order
     cfgOptProcessMax,                                                                                           // opt-resolve-order
-    cfgOptProtocolPoll,                                                                                         // opt-resolve-order
     cfgOptProtocolTimeout,                                                                                      // opt-resolve-order
     cfgOptRaw,                                                                                                  // opt-resolve-order
     cfgOptRecurse,                                                                                              // opt-resolve-order

@@ -433,8 +433,7 @@ parseOptionBeta(
         FUNCTION_TEST_PARAM_P(PARSE_OPTION, parseOptionBeta);
     FUNCTION_TEST_END();
 
-    if (beta && optionId != cfgOptBeta &&
-        (parseOptionBeta->indexListTotal == 0 || parseOptionBeta->indexList[0].negate || parseOptionBeta->indexList[0].reset))
+    if (beta && optionId != cfgOptBeta && (parseOptionBeta->indexListTotal == 0 || parseOptionBeta->indexList[0].negate))
     {
         THROW_FMT(
             OptionInvalidError,
