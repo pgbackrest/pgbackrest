@@ -4,9 +4,6 @@ Protocol Parallel Executor
 #include <build.h>
 
 #include <limits.h>
-#ifdef __sun__                                                      // Illumos needs sys/siginfo for sigset_t inside poll.h
-#include <sys/siginfo.h>
-#endif
 #include <poll.h>
 
 #include "common/debug.h"
