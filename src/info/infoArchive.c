@@ -16,7 +16,7 @@ Archive Info Handler
 #include "common/io/io.h"
 #include "common/log.h"
 #include "common/type/convert.h"
-#include "info/infoArchive.h"
+#include "info/infoArchive.intern.h"
 #include "info/infoPg.h"
 #include "postgres/interface.h"
 #include "postgres/version.h"
@@ -132,10 +132,26 @@ infoArchiveCipherRotate(InfoArchive *const this, const CipherSpec *const cipherS
 
         Info *const info = infoPgInfo(infoArchivePg(this));
 
-        infoCipherSpecAdd(info, id, cipherSpec);
-        infoCipherRotateTimeSet(info, rotateTime);
+        infoCipherSpecAdd(info, id, cipherSpec, rotateTime);
     }
     MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN_VOID();
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN void
+infoArchiveCipherRemove(InfoArchive *const this, const String *const id)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(INFO_ARCHIVE, this);
+        FUNCTION_LOG_PARAM(STRING, id);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
+    ASSERT(id != NULL);
+
+    infoCipherSpecRemove(infoPgInfo(infoArchivePg(this)), id);
 
     FUNCTION_LOG_RETURN_VOID();
 }
@@ -254,50 +270,35 @@ infoArchiveFormatSet(InfoArchive *const this, const unsigned int format)
 }
 
 /**********************************************************************************************************************************/
-typedef struct InfoArchiveLoadFileData
+FN_EXTERN void
+infoArchiveCipherPriorClear(InfoArchive *const this)
 {
-    MemContext *memContext;                                         // Mem context
-    const Storage *storage;                                         // Storage to load from
-    const String *fileName;                                         // Base filename
-    const CipherSpec *cipherSpec;                                   // Cipher spec
-    InfoArchive *infoArchive;                                       // Loaded infoArchive object
-} InfoArchiveLoadFileData;
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(INFO_ARCHIVE, this);
+    FUNCTION_TEST_END();
 
-static bool
-infoArchiveLoadFileCallback(void *const data, const unsigned int try)
+    ASSERT(this != NULL);
+
+    infoCipherPriorSet(infoPgInfo(infoArchivePg(this)), false);
+
+    FUNCTION_TEST_RETURN_VOID();
+}
+
+/**********************************************************************************************************************************/
+// Create from a read of the file
+static void *
+infoArchiveLoadFileNew(IoRead *const read, const CipherSpec *const cipherSpec, const bool prior)
 {
-    FUNCTION_LOG_BEGIN(logLevelTrace);
-        FUNCTION_LOG_PARAM_P(VOID, data);
-        FUNCTION_LOG_PARAM(UINT, try);
-    FUNCTION_LOG_END();
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(IO_READ, read);
+        FUNCTION_TEST_PARAM(CIPHER_SPEC, cipherSpec);
+        FUNCTION_TEST_PARAM(BOOL, prior);
+    FUNCTION_TEST_END();
 
-    ASSERT(data != NULL);
+    InfoArchive *const result = infoArchiveNewLoad(read, cipherSpec);
+    infoCipherPriorSet(infoPgInfo(infoArchivePg(result)), prior);
 
-    InfoArchiveLoadFileData *const loadData = data;
-    bool result = false;
-
-    if (try < 2)
-    {
-        MEM_CONTEXT_TEMP_BEGIN()
-        {
-            // Construct filename based on try
-            const String *const fileName = try == 0 ? loadData->fileName : strNewFmt("%s" INFO_COPY_EXT, strZ(loadData->fileName));
-
-            // Attempt to load the file
-            IoRead *const read = storageReadIo(storageNewReadP(loadData->storage, fileName));
-            cipherBlockFormatFilterGroupReadAdd(ioReadFilterGroup(read), loadData->cipherSpec);
-
-            MEM_CONTEXT_BEGIN(loadData->memContext)
-            {
-                loadData->infoArchive = infoArchiveNewLoad(read, loadData->cipherSpec);
-                result = true;
-            }
-            MEM_CONTEXT_END();
-        }
-        MEM_CONTEXT_TEMP_END();
-    }
-
-    FUNCTION_LOG_RETURN(BOOL, result);
+    FUNCTION_TEST_RETURN(INFO_ARCHIVE, result);
 }
 
 FN_EXTERN InfoArchive *
@@ -314,40 +315,26 @@ infoArchiveLoadFile(
     ASSERT(fileName != NULL);
     ASSERT(cipherSpec != NULL);
 
-    InfoArchiveLoadFileData data =
-    {
-        .memContext = memContextCurrent(),
-        .storage = storage,
-        .fileName = fileName,
-        .cipherSpec = cipherSpec,
-    };
+    InfoArchive *result = NULL;
 
-    MEM_CONTEXT_TEMP_BEGIN()
+    TRY_BEGIN()
     {
-        const char *const fileNamePath = strZ(storagePathP(storage, fileName));
-
-        TRY_BEGIN()
-        {
-            infoLoad(
-                strNewFmt("unable to load info file '%s' or '%s" INFO_COPY_EXT "'", fileNamePath, fileNamePath),
-                infoArchiveLoadFileCallback, &data);
-        }
-        CATCH_ANY()
-        {
-            THROWP_FMT(
-                errorType(),
-                "%s\n"
-                "HINT: archive.info cannot be opened but is required to push/get WAL segments.\n"
-                "HINT: is archive_command configured correctly in postgresql.conf?\n"
-                "HINT: has a stanza-create been performed?\n"
-                "HINT: use --no-archive-check to disable archive checks during backup if you have an alternate archiving scheme.",
-                errorMessage());
-        }
-        TRY_END();
+        result = infoLoadFile(storage, fileName, cipherSpec, infoArchiveLoadFileNew);
     }
-    MEM_CONTEXT_TEMP_END();
+    CATCH_ANY()
+    {
+        THROWP_FMT(
+            errorType(),
+            "%s\n"
+            "HINT: archive.info cannot be opened but is required to push/get WAL segments.\n"
+            "HINT: is archive_command configured correctly in postgresql.conf?\n"
+            "HINT: has a stanza-create been performed?\n"
+            "HINT: use --no-archive-check to disable archive checks during backup if you have an alternate archiving scheme.",
+            errorMessage());
+    }
+    TRY_END();
 
-    FUNCTION_LOG_RETURN(INFO_ARCHIVE, data.infoArchive);
+    FUNCTION_LOG_RETURN(INFO_ARCHIVE, result);
 }
 
 /**********************************************************************************************************************************/
@@ -366,13 +353,16 @@ infoArchiveSaveFile(
     ASSERT(storage != NULL);
     ASSERT(fileName != NULL);
     ASSERT(cipherSpec != NULL);
+    ASSERT(!infoArchiveCipherPrior(infoArchive) || cipherSpecPrior(cipherSpec) != NULL);
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
         // Write output into a buffer since it needs to be saved to storage twice
         Buffer *const buffer = bufNew(ioBufferSize());
         IoWrite *const write = ioBufferWriteNew(buffer);
-        cipherBlockFormatFilterGroupWriteAddP(ioWriteFilterGroup(write), cipherSpec, infoArchiveFormat(infoArchive));
+        cipherBlockFormatFilterGroupWriteAddP(
+            ioWriteFilterGroup(write), infoArchiveCipherPrior(infoArchive) ? cipherSpecPrior(cipherSpec) : cipherSpec,
+            infoArchiveFormat(infoArchive));
         infoArchiveSave(infoArchive, write);
 
         // Save the file and make a copy

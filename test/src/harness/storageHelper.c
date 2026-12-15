@@ -45,6 +45,8 @@ Local variables
 static struct HrnStorageHelperLocal
 {
     bool shim;                                                      // Is the storage being shimmed?
+    bool writeError;                                                // Error when creating repo write storage?
+    unsigned int writeErrorRepoIdx;                                 // Repo to error on when creating write storage
 } hrnStorageHelperLocal;
 
 /***********************************************************************************************************************************
@@ -224,7 +226,7 @@ hrnStorageReadTestNew(
         *this = (HrnStorageReadTest)
         {
             .interface = &hrnStorageReadTestInterface,
-            .driver = storageReadPosixNew(storage, name, offset, limit),
+            .driver = storageReadPosixNew(storage, name, offset, limit, storagePosixIoModeDefault),
         };
     }
     OBJ_NEW_END();
@@ -349,10 +351,10 @@ hrnStorageWriteTestNew(
             .interface = &hrnStorageWriteTestInterface,
             .base = storageWritePosixNew(
                 storageDriver(storagePosix), name, modeFile, modePath, user, group, timeModified, createPath, false, false,
-                false, truncate),
+                false, truncate, storagePosixIoModeDefault),
             .version = storageWritePosixNew(
                 storageDriver(storagePosix), hrnStorageTestVersionFind(storagePosix, name), modeFile, modePath, user, group,
-                timeModified, createPath, false, false, false, truncate),
+                timeModified, createPath, false, false, false, truncate, storagePosixIoModeDefault),
         };
     }
     OBJ_NEW_END();
@@ -693,6 +695,9 @@ storageRepoGet(const unsigned int repoIdx, const bool write)
         FUNCTION_HARNESS_PARAM(BOOL, write);
     FUNCTION_HARNESS_END();
 
+    if (write && hrnStorageHelperLocal.writeError && repoIdx == hrnStorageHelperLocal.writeErrorRepoIdx)
+        THROW(HostConnectError, "unable to connect to repo host");
+
     if (hrnStorageHelperLocal.shim && repoIsLocal(repoIdx) && cfgOptionIdxStrId(cfgOptRepoType, repoIdx) == STORAGE_POSIX_TYPE)
     {
         FUNCTION_HARNESS_RETURN(
@@ -708,4 +713,12 @@ void
 hrnStorageHelperRepoShimSet(const bool enabled)
 {
     hrnStorageHelperLocal.shim = enabled;
+}
+
+/**********************************************************************************************************************************/
+void
+hrnStorageHelperRepoWriteErrorSet(const bool enabled, const unsigned int repoIdx)
+{
+    hrnStorageHelperLocal.writeError = enabled;
+    hrnStorageHelperLocal.writeErrorRepoIdx = repoIdx;
 }

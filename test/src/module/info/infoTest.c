@@ -77,6 +77,20 @@ testInfoLoadCallback(void *data, unsigned int try)
 }
 
 /***********************************************************************************************************************************
+Test load file callback
+***********************************************************************************************************************************/
+static String *testInfoLoadFileContent = NULL;
+
+static void *
+testInfoLoadFileNew(IoRead *const read, const CipherSpec *const cipherSpec, const bool prior)
+{
+    Info *const result = infoNewLoad(read, cipherSpec, harnessInfoLoadNewCallback, testInfoLoadFileContent);
+    infoCipherPriorSet(result, prior);
+
+    return result;
+}
+
+/***********************************************************************************************************************************
 Test save callbacks
 ***********************************************************************************************************************************/
 static void
@@ -111,7 +125,7 @@ testRun(void)
         TEST_RESULT_UINT(cipherSpecType(testInfoCipherSpec(info)), cipherTypeNone, "    cipher spec is none");
 
         TEST_ASSIGN(info, infoNew(REPOSITORY_FORMAT_DEFAULT, cipherSpecNewNone()), "infoNew(none)");
-        TEST_RESULT_UINT(cipherSpecMapSize(infoCipherSpecMap(info)), 0, "    no cipher keys");
+        TEST_RESULT_BOOL(cipherSpecMapEmpty(infoCipherSpecMap(info)), true, "    no cipher keys");
     }
 
     // *****************************************************************************************************************************
@@ -310,8 +324,8 @@ testRun(void)
         TEST_RESULT_VOID(
             infoSave(info, ioBufferWriteNew(contentSave), testInfoSaveCallback, strNewZ("1")), "save migrated info");
         TEST_RESULT_BOOL(
-            strstr(strZ(strNewBuf(contentSave)), "cipher-pass={\"0\":{\"digest\":\"sha1\",\"key\":\"somepass\"}}") != NULL, true,
-            "    check key stored by id with its digest");
+            strstr(strZ(strNewBuf(contentSave)), "cipher-pass={\"0\":{\"digest\":\"sha1\",\"key\":\"somepass\"}}") != NULL,
+            true, "    check key stored by id with its digest");
 
         TEST_ASSIGN(
             info,
@@ -337,7 +351,7 @@ testRun(void)
             REPOSITORY_FORMAT_6,
             STRDEF(
                 "[cipher]\n"
-                "cipher-pass={\"0\":{\"digest\":\"sha256\",\"key\":\"somepass\"}}\n"));
+                "cipher-pass={\"0\":{\"digest\":\"sha256\",\"key\":\"c29tZXBhc3M=\"}}\n"));
 
         callbackContent = strNew();
 
@@ -365,19 +379,20 @@ testRun(void)
                 cipherSpec, harnessInfoLoadNewCallback, callbackContent),
             "info migrated to the format that stores the digest");
         TEST_RESULT_UINT(cipherSpecDigest(testInfoCipherSpec(info)), hashTypeSha1, "    check cipher sub digest");
+        TEST_RESULT_INT(infoCipherRotateTime(info), 0, "    check no rotation time");
 
         // Two keys, as rotation stores them. The last key added is current.
         CipherSpecMap *const cipherSpecMapMulti = cipherSpecMapNew();
-        cipherSpecMapAdd(
+        cipherSpecMapAddP(
             cipherSpecMapMulti, CIPHER_SPEC_MAP_ID_DEFAULT_STR,
             cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("oldpass"), .digest = hashTypeSha1));
 
         TEST_RESULT_VOID(infoCipherSpecMapSet(info, cipherSpecMapMulti), "set migrated key");
         TEST_RESULT_VOID(
             infoCipherSpecAdd(
-                info, STRDEF("9"), cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("newpass"), .digest = hashTypeSha256)),
+                info, STRDEF("9"), cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("newpass"), .digest = hashTypeSha256),
+                1700000000),
             "add second key");
-        TEST_RESULT_VOID(infoCipherRotateTimeSet(info, 1700000000), "set rotation time");
 
         contentSave = bufNew(0);
 
@@ -386,9 +401,8 @@ testRun(void)
             strstr(
                 strZ(strNewBuf(contentSave)),
                 "cipher-pass={\"0\":{\"digest\":\"sha1\",\"key\":\"oldpass\"}"
-                ",\"9\":{\"digest\":\"sha256\",\"key\":\"newpass\"}}\n"
-                "cipher-pass-current=\"9\"\n"
-                "cipher-pass-rotate=1700000000\n") != NULL,
+                ",\"9\":{\"digest\":\"sha256\",\"key\":\"bmV3cGFzcw==\",\"time\":1700000000}}\n"
+                "cipher-pass-current=\"9\"\n") != NULL,
             true, "    check both keys stored by id");
 
         TEST_ASSIGN(
@@ -409,6 +423,9 @@ testRun(void)
             strNewBuf(cipherSpecPass(cipherSpecMapGet(cipherSpecMapLoad, STRDEF("9")))), "newpass", "    check key 9");
         TEST_RESULT_UINT(
             cipherSpecDigest(cipherSpecMapGet(cipherSpecMapLoad, STRDEF("9"))), hashTypeSha256, "    check key 9 digest");
+
+        TEST_RESULT_VOID(infoCipherSpecRemove(info, CIPHER_SPEC_MAP_ID_DEFAULT_STR), "remove key 0");
+        TEST_RESULT_UINT(cipherSpecMapSize(infoCipherSpecMap(info)), 1, "    check one key");
 
         // The content on its own, which is how a caller that wants the file rather than the values in it reads an info file
         IoRead *const infoRead = ioBufferReadNew(harnessInfoEncryptP(contentLoad, cipherSpec, .format = REPOSITORY_FORMAT_6));
@@ -495,17 +512,16 @@ testRun(void)
             "unable to load info file:\n"
             "ChecksumError: checksum error");
 
-        // Two errors (same error)
+        // Two errors (same error reported once)
         // -------------------------------------------------------------------------------------------------------------------------
         testInfoLoad = (TestInfoLoad){.test = 2};
 
         TEST_ERROR(
             infoLoad(STRDEF("unable to load info file(s)"), testInfoLoadCallback, &testInfoLoad), FormatError,
             "unable to load info file(s):\n"
-            "FormatError: format error\n"
             "FormatError: format error");
 
-        // Four errors (mixed)
+        // Four errors (mixed, repeated error reported once)
         // -------------------------------------------------------------------------------------------------------------------------
         testInfoLoad = (TestInfoLoad){.test = 3};
 
@@ -515,13 +531,54 @@ testRun(void)
             "FileMissingError: file missing error\n"
             "ChecksumError: checksum error\n"
             "HINT: have you checked the thing?\n"
-            "FormatError: format error\n"
-            "FileMissingError: file missing error");
+            "FormatError: format error");
 
         // Success
         // -------------------------------------------------------------------------------------------------------------------------
         testInfoLoad = (TestInfoLoad){0};
 
         infoLoad(STRDEF("SHOULD BE NO ERROR"), testInfoLoadCallback, &testInfoLoad);
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("infoLoadFile()");
+
+        const Storage *const storageTest = storagePosixNewP(TEST_PATH_STR, .write = true);
+        testInfoLoadFileContent = strNew();
+
+        TEST_ERROR(
+            infoLoadFile(storageTest, STRDEF("test.info"), cipherSpecNewNone(), testInfoLoadFileNew), FileMissingError,
+            "unable to load info file '" TEST_PATH "/test.info' or '" TEST_PATH "/test.info.copy':\n"
+            "FileMissingError: unable to open missing file '" TEST_PATH "/test.info' for read\n"
+            "FileMissingError: unable to open missing file '" TEST_PATH "/test.info.copy' for read");
+
+        HRN_INFO_PUT(storageTest, "test.info.copy", "[c]\nkey=\"copy\"\n");
+
+        Info *infoLoaded;
+
+        TEST_ASSIGN(
+            infoLoaded, infoLoadFile(storageTest, STRDEF("test.info"), cipherSpecNewNone(), testInfoLoadFileNew), "load copy");
+        TEST_RESULT_STR_Z(testInfoLoadFileContent, "[c] key=\"copy\"\n", "copy content");
+        TEST_RESULT_BOOL(infoCipherPrior(infoLoaded), false, "not decrypted with old passphrase");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("infoLoadFile() with the old passphrase");
+
+        const CipherSpec *const cipherSpecOld = cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("old"));
+        const CipherSpec *const cipherSpecRekey = cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("new"), .prior = cipherSpecOld);
+
+        TEST_ERROR(
+            infoLoadFile(storageTest, STRDEF("missing.info"), cipherSpecRekey, testInfoLoadFileNew), FileMissingError,
+            "unable to load info file '" TEST_PATH "/missing.info' or '" TEST_PATH "/missing.info.copy':\n"
+            "FileMissingError: unable to open missing file '" TEST_PATH "/missing.info' for read\n"
+            "FileMissingError: unable to open missing file '" TEST_PATH "/missing.info.copy' for read");
+
+        HRN_INFO_PUT(storageTest, "test.info", "[c]\nkey=\"old\"\n", .header = true, .cipherSpec = cipherSpecOld);
+        testInfoLoadFileContent = strNew();
+
+        TEST_ASSIGN(
+            infoLoaded, infoLoadFile(storageTest, STRDEF("test.info"), cipherSpecRekey, testInfoLoadFileNew),
+            "load with old passphrase");
+        TEST_RESULT_STR_Z(testInfoLoadFileContent, "[c] key=\"old\"\n", "old passphrase content");
+        TEST_RESULT_BOOL(infoCipherPrior(infoLoaded), true, "decrypted with old passphrase");
     }
 }
