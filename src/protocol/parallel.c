@@ -4,15 +4,15 @@ Protocol Parallel Executor
 #include <build.h>
 
 #include <limits.h>
-#ifdef __sun__                                                      // Illumos needs sys/siginfo for sigset_t inside poll.h
-#include <sys/siginfo.h>
-#endif
 #include <poll.h>
+#include <sys/select.h>
 
 #include "common/debug.h"
 #include "common/log.h"
+#include "common/macro.h"
 #include "common/type/keyValue.h"
 #include "common/type/list.h"
+#include "config/config.h"
 #include "protocol/helper.h"
 #include "protocol/parallel.h"
 
@@ -35,6 +35,7 @@ struct ProtocolParallel
     List *jobList;                                                  // List of jobs to be processed
 
     ProtocolParallelJobData *clientJobList;                         // Jobs being processed by each client
+    bool usePoll;                                                   // Use poll() instead of select()
     struct pollfd *pollList;                                        // Read descriptors indexed by client
 
     ProtocolParallelJobState state;                                 // Overall state of job processing
@@ -50,9 +51,12 @@ protocolParallelNew(const TimeMSec timeout, ParallelJobCallback *const callbackF
         FUNCTION_LOG_PARAM_P(VOID, callbackData);
     FUNCTION_LOG_END();
 
-    ASSERT(timeout <= INT_MAX);
     ASSERT(callbackFunction != NULL);
     ASSERT(callbackData != NULL);
+
+    const bool usePoll = cfgOptionBool(cfgOptProtocolPoll);
+
+    ASSERT(!usePoll || timeout <= INT_MAX);
 
     OBJ_NEW_BEGIN(ProtocolParallel, .childQty = MEM_CONTEXT_QTY_MAX, .allocQty = MEM_CONTEXT_QTY_MAX)
     {
@@ -61,6 +65,7 @@ protocolParallelNew(const TimeMSec timeout, ParallelJobCallback *const callbackF
             .timeout = timeout,
             .callbackFunction = callbackFunction,
             .callbackData = callbackData,
+            .usePoll = usePoll,
             .clientList = lstNewP(sizeof(ProtocolClient *)),
             .jobList = lstNewP(sizeof(ProtocolParallelJob *)),
             .state = protocolParallelJobStatePending,
@@ -84,8 +89,18 @@ protocolParallelClientAdd(ProtocolParallel *const this, ProtocolClient *const cl
     ASSERT(client != NULL);
     ASSERT(this->state == protocolParallelJobStatePending);
 
-    if (protocolClientIoReadFd(client) == -1)
+    const int fd = protocolClientIoReadFd(client);
+
+    if (fd < 0)
         THROW(AssertError, "client with read fd is required");
+
+    // Reject unrepresentable descriptors before any jobs are dispatched
+    if (!this->usePoll && fd >= FD_SETSIZE)
+    {
+        THROW_FMT(
+            ProtocolError, "parallel client read descriptor %d exceeds the select() limit of %d\n"
+            "HINT: reduce '" CFGOPT_PROCESS_MAX "' or enable '--" CFGOPT_BETA " --" CFGOPT_PROTOCOL_POLL "'.", fd, FD_SETSIZE - 1);
+    }
 
     lstAdd(this->clientList, &client);
 
@@ -113,7 +128,9 @@ protocolParallelProcess(ProtocolParallel *const this)
             MEM_CONTEXT_OBJ_BEGIN(this)
             {
                 this->clientJobList = memNew(lstSize(this->clientList) * sizeof(ProtocolParallelJobData));
-                this->pollList = memNew(lstSize(this->clientList) * sizeof(struct pollfd));
+
+                if (this->usePoll)
+                    this->pollList = memNew(lstSize(this->clientList) * sizeof(struct pollfd));
 
                 for (unsigned int jobIdx = 0; jobIdx < lstSize(this->clientList); jobIdx++)
                     this->clientJobList[jobIdx] = (ProtocolParallelJobData){0};
@@ -123,29 +140,55 @@ protocolParallelProcess(ProtocolParallel *const this)
             this->state = protocolParallelJobStateRunning;
         }
 
-        // Keep the client index stable. poll() ignores negative descriptors for idle and released clients.
-        bool clientRunning = false;
+        fd_set selectSet;
+        int fdMax = -1;
 
+        if (!this->usePoll)
+            FD_ZERO(&selectSet);
+
+        // Find clients that are running jobs
         for (unsigned int clientIdx = 0; clientIdx < lstSize(this->clientList); clientIdx++)
         {
             if (this->clientJobList[clientIdx].job != NULL)
             {
-                this->pollList[clientIdx] = (struct pollfd)
-                {
-                    .fd = protocolClientIoReadFd(*(ProtocolClient **)lstGet(this->clientList, clientIdx)),
-                    .events = POLLIN,
-                };
-                clientRunning = true;
+                const int fd = protocolClientIoReadFd(*(ProtocolClient **)lstGet(this->clientList, clientIdx));
+
+                if (this->usePoll)
+                    this->pollList[clientIdx] = (struct pollfd){.fd = fd, .events = POLLIN};
+                else
+                    FD_SET(fd, &selectSet);
+
+                MAX_ASSIGN(fdMax, fd);
             }
-            else
-                this->pollList[clientIdx].fd = -1;
+            // Keep the client index stable. poll() ignores negative descriptors for idle and released clients.
+            else if (this->usePoll)
+            {
+                this->pollList[clientIdx] = (struct pollfd){.fd = -1};
+            }
         }
 
         // If clients are running then wait for one to finish
-        if (clientRunning)
+        if (fdMax >= 0)
         {
-            const int ready = poll(this->pollList, lstSize(this->clientList), (int)this->timeout);
-            THROW_ON_SYS_ERROR(ready == -1, AssertError, "unable to poll parallel client(s)");
+            int ready;
+
+            if (this->usePoll)
+            {
+                ready = poll(this->pollList, lstSize(this->clientList), (int)this->timeout);
+                THROW_ON_SYS_ERROR(ready == -1, AssertError, "unable to poll parallel client(s)");
+            }
+            else
+            {
+                // Recreate the timeout each time because select() may modify it
+                struct timeval timeoutSelect =
+                {
+                    .tv_sec = (time_t)(this->timeout / MSEC_PER_SEC),
+                    .tv_usec = (suseconds_t)(this->timeout % MSEC_PER_SEC * 1000),
+                };
+
+                ready = select(fdMax + 1, &selectSet, NULL, NULL, &timeoutSelect);
+                THROW_ON_SYS_ERROR(ready == -1, AssertError, "unable to select from parallel client(s)");
+            }
 
             if (ready > 0)
             {
@@ -153,33 +196,43 @@ protocolParallelProcess(ProtocolParallel *const this)
                 {
                     ProtocolParallelJob *const job = this->clientJobList[clientIdx].job;
 
-                    if (job != NULL && this->pollList[clientIdx].revents != 0)
+                    if (job == NULL)
+                        continue;
+
+                    if (this->usePoll)
                     {
-                        if (this->pollList[clientIdx].revents & POLLNVAL)
+                        const short events = this->pollList[clientIdx].revents;
+
+                        if (events == 0)
+                            continue;
+
+                        if (events & POLLNVAL)
                             THROW_FMT(AssertError, "invalid read descriptor for parallel client %u", clientIdx + 1);
-
-                        // Read on hangup too so buffered responses are preserved and EOF is detected
-                        MEM_CONTEXT_TEMP_BEGIN()
-                        {
-                            TRY_BEGIN()
-                            {
-                                protocolParallelJobResultSet(
-                                    job, protocolClientSessionResponse(this->clientJobList[clientIdx].session));
-                            }
-                            CATCH_ANY()
-                            {
-                                protocolParallelJobErrorSet(job, errorCode(), STR(errorMessage()));
-                            }
-                            TRY_END();
-
-                            protocolParallelJobStateSet(job, protocolParallelJobStateDone);
-                            this->clientJobList[clientIdx].job = NULL;
-                            protocolClientSessionFree(this->clientJobList[clientIdx].session);
-                        }
-                        MEM_CONTEXT_TEMP_END();
-
-                        result++;
                     }
+                    else if (!FD_ISSET(protocolClientIoReadFd(*(ProtocolClient **)lstGet(this->clientList, clientIdx)), &selectSet))
+                        continue;
+
+                    // Read on hangup too so buffered responses are preserved and EOF is detected
+                    MEM_CONTEXT_TEMP_BEGIN()
+                    {
+                        TRY_BEGIN()
+                        {
+                            protocolParallelJobResultSet(
+                                job, protocolClientSessionResponse(this->clientJobList[clientIdx].session));
+                        }
+                        CATCH_ANY()
+                        {
+                            protocolParallelJobErrorSet(job, errorCode(), STR(errorMessage()));
+                        }
+                        TRY_END();
+
+                        protocolParallelJobStateSet(job, protocolParallelJobStateDone);
+                        this->clientJobList[clientIdx].job = NULL;
+                        protocolClientSessionFree(this->clientJobList[clientIdx].session);
+                    }
+                    MEM_CONTEXT_TEMP_END();
+
+                    result++;
                 }
             }
         }

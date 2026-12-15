@@ -391,6 +391,18 @@
                         <example>4</example>
                     </config-key>
 
+                    <config-key id="protocol-poll" name="Protocol Poll">
+                        <summary>Use poll() to wait for parallel workers.</summary>
+
+                        <text>
+                            <p>By default, <backrest/> uses <id>select()</id> to wait for worker responses. With a high <br-option>process-max</br-option>, a worker's file descriptor can reach or exceed <id>FD_SETSIZE</id> even when the system allows more open files.</p>
+
+                            <p>Enable this option together with <br-option>beta</br-option> to use <id>poll()</id>, which supports these higher descriptor numbers. The process open-file limit still applies.</p>
+                        </text>
+
+                        <example>y</example>
+                    </config-key>
+
                     <config-key id="protocol-timeout" name="Protocol Timeout">
                         <summary>Protocol timeout.</summary>
 

@@ -897,6 +897,16 @@ option:
       async: {}
       main: {}
 
+  protocol-poll:
+    section: global
+    type: boolean
+    beta: true
+    default: false
+    command: process-max
+    command-role:
+      async: {}
+      main: {}
+
   protocol-timeout:
     section: global
     type: time

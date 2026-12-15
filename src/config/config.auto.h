@@ -108,6 +108,7 @@ Option constants
 #define CFGOPT_PRIORITY                                             "priority"
 #define CFGOPT_PROCESS                                              "process"
 #define CFGOPT_PROCESS_MAX                                          "process-max"
+#define CFGOPT_PROTOCOL_POLL                                        "protocol-poll"
 #define CFGOPT_PROTOCOL_TIMEOUT                                     "protocol-timeout"
 #define CFGOPT_RAW                                                  "raw"
 #define CFGOPT_RECOVERY_OPTION                                      "recovery-option"
@@ -148,7 +149,7 @@ Option constants
 #define CFGOPT_VERBOSE                                              "verbose"
 #define CFGOPT_VERSION                                              "version"
 
-#define CFG_OPTION_TOTAL                                            208
+#define CFG_OPTION_TOTAL                                            209
 
 /***********************************************************************************************************************************
 Option value constants
@@ -585,6 +586,7 @@ typedef enum
     cfgOptPriority,
     cfgOptProcess,
     cfgOptProcessMax,
+    cfgOptProtocolPoll,
     cfgOptProtocolTimeout,
     cfgOptRaw,
     cfgOptRecoveryOption,
