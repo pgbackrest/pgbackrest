@@ -167,6 +167,9 @@
                 <commit subject="Error on a missing backup set key instead of using the shared key.">
                     <github-pull-request id="2943"/>
                 </commit>
+                <commit subject="Remove backup set keys no longer used by retained backups.">
+                    <github-pull-request id="2944"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>

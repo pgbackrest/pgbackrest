@@ -141,6 +141,14 @@ testRun(void)
             infoBackupCipherSpecManifest(infoBackup, STRDEF("20261018-120000F_20261019-120000I")), CryptoError,
             "unable to find key for backup set '20261018-120000F_20261019-120000I'");
 
+        TEST_RESULT_VOID(
+            infoBackupCipherSpecAdd(
+                infoBackup, STRDEF("20261019-120000F"),
+                cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("setkey2"), .digest = hashTypeSha256)),
+            "add current backup set key");
+        TEST_RESULT_VOID(infoBackupCipherRemove(infoBackup, STRDEF("20261017-120000F")), "remove backup set key");
+        TEST_RESULT_UINT(cipherSpecMapSize(infoBackupCipherSpecMap(infoBackup)), 2, "backup set key removed");
+
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("add pg info");
 
@@ -919,6 +927,25 @@ testRun(void)
             "P00   WARN: invalid backup '20190818-084666F' cannot be added to current backups\n"
             "P00   WARN: invalid backup '20190818-084777F' cannot be added to current backups\n"
             "P00   WARN: invalid backup '20190923-164324F_20190925-084502I' cannot be added to current backups");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("infoBackupReconstruct() - backup without a backup set key not added");
+
+        // The only backup set key is older than every backup on disk
+        TEST_ASSIGN(infoBackup, infoBackupLoadFile(storageRepo(), INFO_BACKUP_PATH_FILE_STR, cipherSpecNewNone()), "load");
+        infoBackupFormatSet(infoBackup, REPOSITORY_FORMAT_6);
+        infoBackupCipherSpecAdd(
+            infoBackup, STRDEF("20190101-000000F"),
+            cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("setkey"), .digest = hashTypeSha256));
+
+        TEST_RESULT_VOID(infoBackupReconstruct(infoBackup, storageRepo()), "reconstruct");
+        TEST_RESULT_STRLST_Z(infoBackupDataLabelList(infoBackup, NULL), "20190923-164324F\n", "no backups added");
+        TEST_RESULT_LOG(
+            "P00   WARN: backup '20190818-084444F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190818-084555F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190818-084666F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190818-084777F' has no backup set key and cannot be added to current backups\n"
+            "P00   WARN: backup '20190923-164324F_20190925-084502I' has no backup set key and cannot be added to current backups");
     }
 
     // *****************************************************************************************************************************
