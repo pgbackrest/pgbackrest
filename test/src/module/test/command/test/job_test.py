@@ -301,8 +301,7 @@ def test_job_container():
             command_list,
             [
                 _expect(
-                    "docker run --platform linux/x86_64 -itd --ulimit nofile=1048576 -h u24-test --name=test-1"
-                    " -v [PATH]/test-1:[PATH]/test-1"
+                    "docker run --platform linux/x86_64 -itd -h u24-test --name=test-1 -v [PATH]/test-1:[PATH]/test-1"
                     " -v [PATH]/unit-1/u24:[PATH]/unit-1/u24 -v [PATH]/data-1:[PATH]/data-1"
                     " -v [PATH]/build/u24:[PATH]/build/u24:ro -v [PATH]/ccache:[PATH]/ccache -e CCACHE_DIR=[PATH]/ccache"
                     " -v [PATH]/repo:[PATH]/repo -v [PATH]/repo:[PATH]/repo " + IMAGE,
@@ -316,6 +315,10 @@ def test_job_container():
 
         # The vm and the test are numbered from one and padded out so the list lines up
         assert_equal(job.description, "P2-T04/12 - vm=u24, module=common/error")
+
+        job = _job(config, _run(name="protocol/protocol", vm="u24"), vm_idx=1)
+        _, command_list, _ = _capture(job, lambda job: job.begin())
+        assert_in("--ulimit nofile=1048576", command_list[0])
 
         # An integration test starts its own containers and has nothing built for it, so neither is done here
         job = _job(config, _run(name="integration/all", type=TEST_TYPE_INTEGRATION, vm="u24", test_list=[1]))
