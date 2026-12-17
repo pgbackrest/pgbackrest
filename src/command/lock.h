@@ -20,11 +20,11 @@ FN_EXTERN StringList *cmdLockList(void);
 
 FN_EXTERN bool cmdLockAcquire(LockAcquireParam param);
 
-// Write data to command lock file
-#define cmdLockWriteP(...)                                                                                                         \
-    cmdLockWrite((LockWriteParam){VAR_PARAM_INIT, __VA_ARGS__})
+// Write data to the command lock file of a repo
+#define cmdLockWriteP(repoIdx, ...)                                                                                                \
+    cmdLockWrite(repoIdx, (LockWriteParam){VAR_PARAM_INIT, __VA_ARGS__})
 
-FN_EXTERN void cmdLockWrite(LockWriteParam param);
+FN_EXTERN void cmdLockWrite(unsigned int repoIdx, LockWriteParam param);
 
 // Read a command lock file held by another process to get information about what the process is doing
 FN_EXTERN LockReadResult cmdLockRead(LockType lockType, const String *stanza, unsigned int repoKey);

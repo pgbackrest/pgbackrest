@@ -143,6 +143,7 @@ typedef struct InfoRepoData
     Manifest *manifest;                                             // Contents of manifest if backup requested and is on this repo
     String *error;                                                  // Formatted error
     InfoStanzaLock backupLock;                                      // Info for backup lock on this repo
+    InfoStanzaLock restoreLock;                                     // Info for restore lock on this repo
 } InfoRepoData;
 
 #define FUNCTION_LOG_INFO_REPO_DATA_TYPE                                                                                           \
@@ -156,7 +157,6 @@ typedef struct InfoStanzaRepo
     const String *name;                                             // Name of the stanza
     uint64_t currentPgSystemId;                                     // Current postgres system id for the stanza
     unsigned int currentPgVersion;                                  // Current postgres version for the stanza
-    InfoStanzaLock restoreLock;                                     // Info for restore lock
     InfoRepoData *repoList;                                         // List of configured repositories
 } InfoStanzaRepo;
 
@@ -214,37 +214,16 @@ infoLockTimeStartMin(const time_t timeStart, const time_t timeStartNew)
 }
 
 /***********************************************************************************************************************************
-Add lock information to the target key-value
+Add per-repo backup or restore lock information to the target key-value
 ***********************************************************************************************************************************/
 static void
-stanzaStatusLockAdd(KeyValue *targetKv, const Variant *const lockKey, const InfoStanzaLock *lock)
-{
-    KeyValue *const lockKv = kvPutKv(targetKv, lockKey);
-    kvPut(lockKv, STATUS_KEY_LOCK_HELD_VAR, VARBOOL(lock->held));
-
-    // Add lock start time when available
-    if (lock->timeStart != 0)
-        kvPut(kvPutKv(lockKv, BACKUP_KEY_TIMESTAMP_VAR), KEY_START_VAR, VARUINT64((uint64_t)lock->timeStart));
-
-    if (lock->size != 0)
-    {
-        kvPut(lockKv, STATUS_KEY_LOCK_SIZE_COMPLETE_VAR, VARUINT64(lock->sizeComplete));
-        kvPut(lockKv, STATUS_KEY_LOCK_SIZE_VAR, VARUINT64(lock->size));
-
-        if (cfgOptionSeq(cfgOptOutput) != CFGOPTVAL_OUTPUT_JSON)
-            kvPut(lockKv, STATUS_KEY_LOCK_PERCENT_COMPLETE_VAR, VARUINT(cvtPctToUInt(lock->sizeComplete, lock->size)));
-    }
-}
-
-/***********************************************************************************************************************************
-Add per-repo backup lock information to the target key-value
-***********************************************************************************************************************************/
-static void
-stanzaStatusBackupLockAdd(
-    KeyValue *const targetKv, const InfoRepoData *const repoList, const unsigned int repoIdxMin, const unsigned int repoIdxMax)
+stanzaStatusLockAdd(
+    KeyValue *const targetKv, const LockType lockType, const InfoRepoData *const repoList, const unsigned int repoIdxMin,
+    const unsigned int repoIdxMax)
 {
     FUNCTION_TEST_BEGIN();
         FUNCTION_TEST_PARAM(KEY_VALUE, targetKv);
+        FUNCTION_TEST_PARAM(ENUM, lockType);
         FUNCTION_TEST_PARAM(INFO_REPO_DATA, repoList);
         FUNCTION_TEST_PARAM(UINT, repoIdxMin);
         FUNCTION_TEST_PARAM(UINT, repoIdxMax);
@@ -253,23 +232,26 @@ stanzaStatusBackupLockAdd(
     FUNCTION_AUDIT_HELPER();
 
     ASSERT(targetKv != NULL);
+    ASSERT(lockType == lockTypeBackup || lockType == lockTypeRestore);
     ASSERT(repoList != NULL);
     ASSERT(repoIdxMin <= repoIdxMax);
 
-    KeyValue *const lockKv = kvPutKv(targetKv, STATUS_KEY_LOCK_BACKUP_VAR);
+    KeyValue *const lockKv = kvPutKv(
+        targetKv, lockType == lockTypeBackup ? STATUS_KEY_LOCK_BACKUP_VAR : STATUS_KEY_LOCK_RESTORE_VAR);
     bool held = false;
     time_t timeStart = 0;
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
-        // Report backup progress per repo
+        // Report progress per repo
         VariantList *const repoLockList = varLstNew();
         uint64_t sizeTotal = 0;
         uint64_t sizeCompleteTotal = 0;
 
         for (unsigned int repoIdx = repoIdxMin; repoIdx <= repoIdxMax; repoIdx++)
         {
-            const InfoStanzaLock *const lock = &repoList[repoIdx].backupLock;
+            const InfoStanzaLock *const lock =
+                lockType == lockTypeBackup ? &repoList[repoIdx].backupLock : &repoList[repoIdx].restoreLock;
 
             if (lock->held)
             {
@@ -302,7 +284,7 @@ stanzaStatusBackupLockAdd(
             }
         }
 
-        // Report backup progress aggregated across all repos
+        // Report progress aggregated across all repos
         kvPut(lockKv, STATUS_KEY_LOCK_HELD_VAR, VARBOOL(held));
 
         if (timeStart != 0)
@@ -389,8 +371,8 @@ stanzaStatus(
     // Construct a specific lock part
     KeyValue *const lockKv = kvPutKv(statusKv, STATUS_KEY_LOCK_VAR);
 
-    stanzaStatusBackupLockAdd(lockKv, stanzaData->repoList, repoIdxMin, repoIdxMax);
-    stanzaStatusLockAdd(lockKv, STATUS_KEY_LOCK_RESTORE_VAR, &stanzaData->restoreLock);
+    stanzaStatusLockAdd(lockKv, lockTypeBackup, stanzaData->repoList, repoIdxMin, repoIdxMax);
+    stanzaStatusLockAdd(lockKv, lockTypeRestore, stanzaData->repoList, repoIdxMin, repoIdxMax);
 
     FUNCTION_TEST_RETURN_VOID();
 }
@@ -1023,6 +1005,46 @@ stanzaInfoList(
 }
 
 /***********************************************************************************************************************************
+Format the text output for per-repo progress when a command is running on multiple repos
+***********************************************************************************************************************************/
+static void
+formatTextLockRepo(const KeyValue *const lockKv, const char *const command, String *const resultStr)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(KEY_VALUE, lockKv);
+        FUNCTION_TEST_PARAM(STRINGZ, command);
+        FUNCTION_TEST_PARAM(STRING, resultStr);
+    FUNCTION_TEST_END();
+
+    FUNCTION_AUDIT_HELPER();
+
+    ASSERT(lockKv != NULL);
+    ASSERT(command != NULL);
+    ASSERT(resultStr != NULL);
+
+    const Variant *const repoVar = kvGet(lockKv, STANZA_KEY_REPO_VAR);
+    const VariantList *const repoList = repoVar != NULL ? varVarLst(repoVar) : NULL;
+
+    if (repoList != NULL && varLstSize(repoList) > 1)
+    {
+        for (unsigned int repoLockIdx = 0; repoLockIdx < varLstSize(repoList); repoLockIdx++)
+        {
+            const KeyValue *const repoLockKv = varKv(varLstGet(repoList, repoLockIdx));
+
+            strCatFmt(
+                resultStr, "        repo%u %s: %s complete\n", varUInt(kvGet(repoLockKv, REPO_KEY_KEY_VAR)), command,
+                strZ(strNewPct(
+                         cvtPctToUInt(
+                             varUInt64(kvGet(repoLockKv, STATUS_KEY_LOCK_SIZE_COMPLETE_VAR)),
+                             varUInt64(kvGet(repoLockKv, STATUS_KEY_LOCK_SIZE_VAR))),
+                         10000)));
+        }
+    }
+
+    FUNCTION_TEST_RETURN_VOID();
+}
+
+/***********************************************************************************************************************************
 Format the text output for archive and backups for a database group of a stanza
 ***********************************************************************************************************************************/
 // Helper to format date/time with timezone offset
@@ -1466,16 +1488,14 @@ infoUpdateStanzaLock(
         stanzaLock->held = true;
 
         stanzaLock->timeProgress = lockResult.data.timeProgress;
-
-        // Report the earliest start time when locks are held on more than one repo
-        stanzaLock->timeStart = infoLockTimeStartMin(stanzaLock->timeStart, lockResult.data.timeStart);
+        stanzaLock->timeStart = lockResult.data.timeStart;
 
         if (lockResult.data.size != NULL)
         {
             ASSERT(lockResult.data.size != NULL);
 
-            stanzaLock->sizeComplete += varUInt64(lockResult.data.sizeComplete);
-            stanzaLock->size += varUInt64(lockResult.data.size);
+            stanzaLock->sizeComplete = varUInt64(lockResult.data.sizeComplete);
+            stanzaLock->size = varUInt64(lockResult.data.size);
         }
     }
 
@@ -1562,7 +1582,7 @@ infoUpdateStanza(
             if (stanzaRepo->repoList[repoIdx].backupInfo != NULL || !outputFull)
             {
                 infoUpdateStanzaLock(&stanzaRepo->repoList[repoIdx].backupLock, stanzaRepo->name, repoIdx, lockTypeBackup);
-                infoUpdateStanzaLock(&stanzaRepo->restoreLock, stanzaRepo->name, repoIdx, lockTypeRestore);
+                infoUpdateStanzaLock(&stanzaRepo->repoList[repoIdx].restoreLock, stanzaRepo->name, repoIdx, lockTypeRestore);
             }
 
             stanzaRepo->repoList[repoIdx].stanzaStatus = stanzaStatus;
@@ -1883,26 +1903,9 @@ infoRender(void)
                             strCatFmt(resultStr, "%s\n", strZ(statusLabelStr));
                     }
 
-                    // Output per-repo backup progress when multiple backups are running
-                    const Variant *const backupRepoVar = kvGet(backupLockKv, STANZA_KEY_REPO_VAR);
-                    const VariantList *const backupRepoList = backupRepoVar != NULL ? varVarLst(backupRepoVar) : NULL;
-
-                    if (backupRepoList != NULL && varLstSize(backupRepoList) > 1)
-                    {
-                        for (unsigned int repoLockIdx = 0; repoLockIdx < varLstSize(backupRepoList); repoLockIdx++)
-                        {
-                            const KeyValue *const repoLockKv = varKv(varLstGet(backupRepoList, repoLockIdx));
-
-                            strCatFmt(
-                                resultStr, "        repo%u backup: %s complete\n",
-                                varUInt(kvGet(repoLockKv, REPO_KEY_KEY_VAR)),
-                                strZ(strNewPct(
-                                         cvtPctToUInt(
-                                             varUInt64(kvGet(repoLockKv, STATUS_KEY_LOCK_SIZE_COMPLETE_VAR)),
-                                             varUInt64(kvGet(repoLockKv, STATUS_KEY_LOCK_SIZE_VAR))),
-                                         10000)));
-                        }
-                    }
+                    // Output per-repo backup and restore progress
+                    formatTextLockRepo(backupLockKv, "backup", resultStr);
+                    formatTextLockRepo(restoreLockKv, "restore", resultStr);
 
                     // Output the status per repo
                     if (outputFull &&
