@@ -21,7 +21,7 @@ fuzzTarget(const Buffer *const input)
     // Skip the JSON
     TRY_BEGIN()
     {
-        jsonValidate(json);
+        jsonReadValidate(jsonReadNew(json));
     }
     CATCH_ANY()
     {

@@ -72,6 +72,7 @@ testRun(void)
             " key1 =\"value1\"\n"
             "key2=\"value2\"\n"
             "key=3==\"value3\"\n"
+            "k={\"a\"={\"b\":1}\n"
             "==\"=\"");
 
         TEST_RESULT_STR_Z(
@@ -79,6 +80,7 @@ testRun(void)
             "section1: key1 :\"value1\"\n"
             "section1:key2:\"value2\"\n"
             "section1:key=3=:\"value3\"\n"
+            "section1:k={\"a\":{\"b\":1}\n"
             "section1:=:\"=\"\n",
             "check");
 

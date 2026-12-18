@@ -36,6 +36,7 @@ struct InfoSave
     MemContext *memContext;                                         // Mem context
     IoWrite *write;                                                 // Write object
     IoFilter *checksum;                                             // hash to generate file checksum
+    JsonWrite *checksumKey;                                         // Reused JSON writer for the checksum keys
     String *sectionLast;                                            // The last section seen
 };
 
@@ -71,10 +72,13 @@ BUFFER_STRDEF_STATIC(INFO_CHECKSUM_SECTION_NEXT_END_BUF, "},");
 
 BUFFER_STRDEF_STATIC(INFO_CHECKSUM_KEY_VALUE_END_BUF, ":");
 
-#define INFO_CHECKSUM_KEY_VALUE(checksum, key, value)                                                                              \
+// The key is encoded as JSON once because BUFSTR() evaluates its parameter more than once
+#define INFO_CHECKSUM_KEY_VALUE(checksum, checksumKey, key, value)                                                                 \
     do                                                                                                                             \
     {                                                                                                                              \
-        ioFilterProcessIn(checksum, BUFSTR(jsonFromVar(VARSTR(key))));                                                             \
+        const String *const keyJson = jsonWriteResult(jsonWriteStr(jsonWriteReset(checksumKey), key));                             \
+                                                                                                                                   \
+        ioFilterProcessIn(checksum, BUFSTR(keyJson));                                                                              \
         ioFilterProcessIn(checksum, INFO_CHECKSUM_KEY_VALUE_END_BUF);                                                              \
         ioFilterProcessIn(checksum, BUFSTR(value));                                                                                \
     }                                                                                                                              \
@@ -157,6 +161,8 @@ infoNewLoad(
         {
             String *const sectionLast = strNew();                               // The last section seen during load
             IoFilter *const checksumActualFilter = cryptoHashNew(hashTypeSha1); // Checksum calculated from the file
+            JsonWrite *const checksumKey = jsonWriteNewP();                     // Reused JSON writer for the checksum keys
+            JsonRead *const json = jsonReadNew(EMPTY_STR);                      // Reused JSON reader for the callback values
             const String *checksumExpected = NULL;                              // Checksum found in ini file
 
             INFO_CHECKSUM_BEGIN(checksumActualFilter);
@@ -185,7 +191,7 @@ infoNewLoad(
                             else
                                 INFO_CHECKSUM_KEY_VALUE_NEXT(checksumActualFilter);
 
-                            INFO_CHECKSUM_KEY_VALUE(checksumActualFilter, value->key, value->value);
+                            INFO_CHECKSUM_KEY_VALUE(checksumActualFilter, checksumKey, value->key, value->value);
                         }
 
                         // Process backrest section
@@ -283,7 +289,7 @@ infoNewLoad(
                         }
                         // Else pass to callback for processing
                         else
-                            callbackFunction(callbackData, value->section, value->key, jsonReadNew(value->value));
+                            callbackFunction(callbackData, value->section, value->key, jsonReadReset(json, value->value));
 
                         value = iniValueNext(ini);
                         MEM_CONTEXT_TEMP_RESET(1000);
@@ -410,7 +416,7 @@ infoSaveValue(InfoSave *const infoSaveData, const char *const section, const cha
         INFO_CHECKSUM_KEY_VALUE_NEXT(infoSaveData->checksum);
 
     // Save key/value
-    INFO_CHECKSUM_KEY_VALUE(infoSaveData->checksum, STR(key), jsonValue);
+    INFO_CHECKSUM_KEY_VALUE(infoSaveData->checksum, infoSaveData->checksumKey, STR(key), jsonValue);
 
     ioWrite(infoSaveData->write, BUFSTRZ(key));
     ioWrite(infoSaveData->write, EQ_BUF);
@@ -447,6 +453,7 @@ infoSave(Info *const this, IoWrite *const write, InfoSaveCallback *const callbac
 
         // Begin checksum calculation
         data.checksum = cryptoHashNew(hashTypeSha1);
+        data.checksumKey = jsonWriteNewP();
         INFO_CHECKSUM_BEGIN(data.checksum);
 
         // Add version and format
