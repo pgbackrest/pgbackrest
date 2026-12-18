@@ -346,11 +346,18 @@ manifestFilePackGet(const Manifest *const this, const unsigned int fileIdx)
     return *(ManifestFilePack **)lstGet(THIS_PUB(Manifest)->fileList, fileIdx);
 }
 
+// Get file name from file pack
+FN_INLINE_ALWAYS const String *
+manifestFilePackName(const ManifestFilePack *const filePack)
+{
+    return (const String *)filePack;
+}
+
 // Get file name
 FN_INLINE_ALWAYS const String *
 manifestFileNameGet(const Manifest *const this, const unsigned int fileIdx)
 {
-    return (const String *)manifestFilePackGet(this, fileIdx);
+    return manifestFilePackName(manifestFilePackGet(this, fileIdx));
 }
 
 // Get file by index

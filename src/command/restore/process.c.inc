@@ -1,9 +1,17 @@
 /***********************************************************************************************************************************
 Generate a list of queues that determine the order of file processing
 ***********************************************************************************************************************************/
-// Comparator to order ManifestFile objects by size then name
-static const Manifest *restoreProcessQueueComparatorManifest = NULL;
+// Fields of a ManifestFile that determine the order of the file in a queue
+typedef struct RestoreFileSortKey
+{
+    const ManifestFilePack *filePack;                               // File pack to add to the queue
+    const String *reference;                                        // See ManifestFile for the following fields
+    uint64_t bundleId;
+    uint64_t bundleOffset;
+    uint64_t size;
+} RestoreFileSortKey;
 
+// Comparator to order files by size then name
 static int
 restoreProcessQueueComparator(const void *const item1, const void *const item2)
 {
@@ -15,59 +23,61 @@ restoreProcessQueueComparator(const void *const item1, const void *const item2)
     ASSERT(item1 != NULL);
     ASSERT(item2 != NULL);
 
-    // Unpack files
-    const ManifestFile file1 = manifestFileUnpack(restoreProcessQueueComparatorManifest, *(const ManifestFilePack *const *)item1);
-    const ManifestFile file2 = manifestFileUnpack(restoreProcessQueueComparatorManifest, *(const ManifestFilePack *const *)item2);
+    const RestoreFileSortKey *const file1 = item1;
+    const RestoreFileSortKey *const file2 = item2;
 
     // Zero length files should be ordered at the end
-    if (file1.size == 0)
+    if (file1->size == 0)
     {
-        if (file2.size != 0)
+        if (file2->size != 0)
             FUNCTION_TEST_RETURN(INT, 1);
     }
-    else if (file2.size == 0)
+    else if (file2->size == 0)
         FUNCTION_TEST_RETURN(INT, -1);
 
     // If the bundle id differs that is enough to determine order
-    if (file1.bundleId < file2.bundleId)
+    if (file1->bundleId < file2->bundleId)
         FUNCTION_TEST_RETURN(INT, -1);
-    else if (file1.bundleId > file2.bundleId)
+    else if (file1->bundleId > file2->bundleId)
         FUNCTION_TEST_RETURN(INT, 1);
 
     // If the bundle ids are 0
-    if (file1.bundleId == 0)
+    if (file1->bundleId == 0)
     {
         // If the size differs then that's enough to determine order
-        if (file1.size < file2.size)
+        if (file1->size < file2->size)
             FUNCTION_TEST_RETURN(INT, 1);
-        else if (file1.size > file2.size)
+        else if (file1->size > file2->size)
             FUNCTION_TEST_RETURN(INT, -1);
 
         // If size is the same then use name to generate a deterministic ordering (names must be unique)
-        ASSERT(!strEq(file1.name, file2.name));
-        FUNCTION_TEST_RETURN(INT, strCmp(file2.name, file1.name));
+        const String *const name1 = manifestFilePackName(file1->filePack);
+        const String *const name2 = manifestFilePackName(file2->filePack);
+
+        ASSERT(!strEq(name1, name2));
+        FUNCTION_TEST_RETURN(INT, strCmp(name2, name1));
     }
 
     // If the reference differs that is enough to determine order
-    if (file1.reference == NULL)
+    if (file1->reference == NULL)
     {
-        if (file2.reference != NULL)
+        if (file2->reference != NULL)
             FUNCTION_TEST_RETURN(INT, 1);
     }
-    else if (file2.reference == NULL)
+    else if (file2->reference == NULL)
         FUNCTION_TEST_RETURN(INT, -1);
     else
     {
-        const int backupLabelCmp = strCmp(file2.reference, file1.reference) * -1;
+        const int backupLabelCmp = strCmp(file2->reference, file1->reference) * -1;
 
         if (backupLabelCmp != 0)
             FUNCTION_TEST_RETURN(INT, backupLabelCmp);
     }
 
     // Finally order by bundle offset
-    ASSERT(file1.bundleOffset != file2.bundleOffset);
+    ASSERT(file1->bundleOffset != file2->bundleOffset);
 
-    if (file1.bundleOffset < file2.bundleOffset)
+    if (file1->bundleOffset < file2->bundleOffset)
         FUNCTION_TEST_RETURN(INT, -1);
 
     FUNCTION_TEST_RETURN(INT, 1);
@@ -109,13 +119,22 @@ restoreProcessQueue(const Manifest *const manifest, List **const queueList)
         {
             for (unsigned int targetIdx = 0; targetIdx < strLstSize(targetList); targetIdx++)
             {
-                List *const queue = lstNewP(sizeof(ManifestFile *), .comparator = restoreProcessQueueComparator);
+                List *const queue = lstNewP(sizeof(ManifestFilePack *));
                 lstAdd(*queueList, &queue);
             }
         }
         MEM_CONTEXT_END();
 
-        // Now put all files into the processing queues
+        // Create a sort key list for each queue
+        List *const sortKeyListList = lstNewP(sizeof(List *));
+
+        for (unsigned int targetIdx = 0; targetIdx < strLstSize(targetList); targetIdx++)
+        {
+            List *const sortKeyList = lstNewP(sizeof(RestoreFileSortKey), .comparator = restoreProcessQueueComparator);
+            lstAdd(sortKeyListList, &sortKeyList);
+        }
+
+        // Now put all files into the sort key lists
         for (unsigned int fileIdx = 0; fileIdx < manifestFileTotal(manifest); fileIdx++)
         {
             const ManifestFilePack *const filePack = manifestFilePackGet(manifest, fileIdx);
@@ -136,18 +155,35 @@ restoreProcessQueue(const Manifest *const manifest, List **const queueList)
             }
             while (1);
 
-            // Add file to queue
-            lstAdd(*(List **)lstGet(*queueList, targetIdx), &filePack);
+            // Add file to sort key list
+            const RestoreFileSortKey sortKey =
+            {
+                .filePack = filePack,
+                .reference = file.reference,
+                .bundleId = file.bundleId,
+                .bundleOffset = file.bundleOffset,
+                .size = file.size,
+            };
+
+            lstAdd(*(List **)lstGet(sortKeyListList, targetIdx), &sortKey);
 
             // Add size to total
             result += file.size;
         }
 
-        // Sort the queues
-        restoreProcessQueueComparatorManifest = manifest;
-
+        // Sort the files and add them to the queues
         for (unsigned int targetIdx = 0; targetIdx < strLstSize(targetList); targetIdx++)
-            lstSort(*(List **)lstGet(*queueList, targetIdx), sortOrderAsc);
+        {
+            List *const sortKeyList = *(List **)lstGet(sortKeyListList, targetIdx);
+            List *const queue = *(List **)lstGet(*queueList, targetIdx);
+
+            lstSort(sortKeyList, sortOrderAsc);
+
+            for (unsigned int sortKeyIdx = 0; sortKeyIdx < lstSize(sortKeyList); sortKeyIdx++)
+                lstAdd(queue, &((const RestoreFileSortKey *)lstGet(sortKeyList, sortKeyIdx))->filePack);
+
+            lstFree(sortKeyList);
+        }
 
         // Move process queues to prior context
         lstMove(*queueList, memContextPrior());
