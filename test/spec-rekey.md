@@ -94,8 +94,11 @@ cipher-pass={"1":{"digest":"sha256","key":"afg...","time":1700000000}, ...}
 - Removing timelines that no retained backup can reach would make every retained file newer than the oldest retained backup and remove the need to read history files. This is deferred.
 - Keys are only removed when expire has removed all WAL older than the oldest retained backup. They are not removed when archive retention is not set or not yet met, when `--archive-expire-before` is set, or when the retention backup of an archive id has no archive start.
 - Rotation frequency does not affect the rule. Scheduled rotation is limited to once per `repo-cipher-rotate`, which is at least 15 days. `stanza-rekey` and `stanza-upgrade` rotate on demand and are not limited.
-- Backup set: an entry serves exactly one set, so it can be removed when the last manifest of that set is removed, current or under `backup.history`. This is deferred. The entry for the newest set is never removed.
-- Removal happens in expire's existing `archive.info` rewrite under the backup lock, so no additional locking is required.
+- Backup set: an entry serves exactly one set, so it is removed when no backup of that set is in `backup.info` and no manifest of that set is in `backup.history`. The id 0 key is removed when every one of those sets has a key of its own. The current key is the key of the most recent full backup and is never removed.
+- Backup paths are not checked. After expire the only backup path not in `backup.info` is the newest resumable or in-progress backup, which uses the current key or the key of a full backup in `backup.info`. A resumable manifest that cannot be read is removed by the next backup.
+- `backup.history` manifests are kept indefinitely unless `repo-retention-history` is set, so by default the key of every set with a history manifest is kept.
+- In dry-run mode, history paths and manifests that would be removed are skipped when finding the keys in use.
+- Archive keys are removed in expire's existing `archive.info` rewrite under the backup lock, so no additional locking is required. Backup set keys are removed in a second `backup.info` save under the same lock after the history is removed. An interrupted expire leaves only an unused key for the next run.
 
 ## Info File Write Coordination
 

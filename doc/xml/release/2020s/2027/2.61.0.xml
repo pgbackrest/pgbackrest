@@ -126,6 +126,22 @@
 
                 <p>The archive lock is acquired for each repository before the async process is started. When the lock for one repository was acquired but the lock for a later repository was held by another process, e.g. a prior async process that was still exiting, the first lock was not released and the next attempt failed with <code>lock on file '[stanza]-archive-[repo].lock' already held</code>. <postgres/> retried the command so no WAL was lost, but the assertion was written to the log. All locks are now released when any lock cannot be acquired.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2948"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="qinru.yao"/>
+                    <release-item-ideator id="stefan.fercot"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix protocol session cleanup after a protocol error.</p>
+
+                <p>When a request to a local or remote process failed, e.g. on an unexpected EOF or a timeout, cleanup of the session could fail with <code>client state is 'response' but expected 'idle'</code> and this error was reported in place of the original error. The session was also freed without being removed from the list of sessions and was accessed again when the connection was closed. The session is now removed from the list first and cleanup no longer uses a connection that has failed.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>
@@ -166,6 +182,9 @@
                 </commit>
                 <commit subject="Error on a missing backup set key instead of using the shared key.">
                     <github-pull-request id="2943"/>
+                </commit>
+                <commit subject="Remove backup set keys no longer used by retained backups.">
+                    <github-pull-request id="2944"/>
                 </commit>
 
                 <release-item-contributor-list>
@@ -239,6 +258,22 @@
                 <p>Support per-repository <proper>KMS</proper> keys for <proper>GCS</proper>.</p>
 
                 <p>Set <br-option>repo-gcs-kms-key-name</br-option> to encrypt objects with a specific <proper>Cloud KMS</proper> key, e.g. when repositories that share a bucket require different keys. Existing objects are not re-encrypted.</p>
+            </release-item>
+
+            <release-item>
+                <github-issue id="2888"/>
+                <github-pull-request id="2894"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="matt.oldfield"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Add <id>syncfs</id> restore synchronization method.</p>
+
+                <p>Set <br-option>restore-sync-method=syncfs</br-option> to synchronize each filesystem once after all files have been restored instead of synchronizing each file as it is restored. This may significantly reduce restore time for clusters containing many files. The <id>syncfs</id> method is available only on Linux.</p>
             </release-item>
         </release-feature-list>
 
@@ -362,6 +397,20 @@
                 <p>Expire timeline history files by the timeline of the oldest retained WAL.</p>
 
                 <p>History files were expired by the timeline of the backup used for archive retention. They are now expired at or before the timeline of the oldest retained backup, or of the <br-option>archive-expire-before</br-option> segment when that is earlier.</p>
+            </release-item>
+
+            <release-item>
+                <github-pull-request id="2938"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="stefan.fercot"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Add lock start and progress times to <cmd>info</cmd> command output.</p>
+
+                <p>JSON output reported whether a <cmd>backup</cmd>/<cmd>expire</cmd> or <cmd>restore</cmd> was running but not when it started or when it last made progress. <id>status.lock.backup</id> and <id>status.lock.restore</id> now include <id>timestamp.start</id>, the time the lock was acquired, or the earliest time when locks are held on multiple repositories. Each <id>status.lock.backup.repo</id> entry includes <id>timestamp.start</id> and <id>timestamp.progress</id>, the time the lock was last updated. Times are in seconds since the epoch. Text output is unchanged.</p>
             </release-item>
         </release-improvement-list>
 

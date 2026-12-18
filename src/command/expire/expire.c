@@ -1018,9 +1018,10 @@ removeExpiredBackup(const InfoBackup *const infoBackup, const String *const adho
 }
 
 /***********************************************************************************************************************************
-Remove expired backup history manifests from repo
+Remove expired backup history manifests from repo. Returns the history paths and manifests removed, or that would be removed in
+dry-run mode.
 ***********************************************************************************************************************************/
-static void
+static StringList *
 removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repoIdx)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
@@ -1029,6 +1030,8 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
     FUNCTION_LOG_END();
 
     ASSERT(infoBackup != NULL);
+
+    StringList *const result = strLstNew();
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
@@ -1073,6 +1076,8 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
                             storageRepoIdxWrite(repoIdx),
                             strNewFmt(STORAGE_REPO_BACKUP "/" BACKUP_PATH_HISTORY "/%s", strZ(historyYear)), .recurse = true);
                     }
+
+                    strLstAdd(result, strNewFmt(STORAGE_REPO_BACKUP "/" BACKUP_PATH_HISTORY "/%s", strZ(historyYear)));
                 }
                 // Else find and remove individual files
                 else if (strCmp(historyYear, strSubN(minBackupLabel, 0, 4)) <= 0)
@@ -1108,12 +1113,130 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
                                         STORAGE_REPO_BACKUP "/" BACKUP_PATH_HISTORY "/%s/%s",
                                         strZ(historyYear), strZ(historyBackupFile)));
                             }
+
+                            strLstAdd(
+                                result,
+                                strNewFmt(
+                                    STORAGE_REPO_BACKUP "/" BACKUP_PATH_HISTORY "/%s/%s", strZ(historyYear),
+                                    strZ(historyBackupFile)));
                         }
                     }
                 }
                 else
                     break;
             }
+        }
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN(STRING_LIST, result);
+}
+
+/***********************************************************************************************************************************
+Remove backup set keys not used by backups in backup.info or by backup history manifests. A backup set with no key of its own uses
+the shared key. History paths and manifests in historyRemoveList are not retained. The current key is never removed.
+***********************************************************************************************************************************/
+static void
+expireBackupCipher(InfoBackup *const infoBackup, const StringList *const historyRemoveList, const unsigned int repoIdx)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(INFO_BACKUP, infoBackup);
+        FUNCTION_LOG_PARAM(STRING_LIST, historyRemoveList);
+        FUNCTION_LOG_PARAM(UINT, repoIdx);
+    FUNCTION_LOG_END();
+
+    ASSERT(infoBackup != NULL);
+    ASSERT(historyRemoveList != NULL);
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        const CipherSpecMap *const cipherSpecMap = infoBackupCipherSpecMap(infoBackup);
+        const String *const keyIdCurrent = cipherSpecMapIdCurrent(cipherSpecMap);
+
+        // Get the key ids of current backup sets. The key id of a backup set is the label of its full backup.
+        StringList *const keyIdUsedList = infoBackupDataLabelList(infoBackup, backupRegExpP(.full = true));
+        bool keyRemoveCandidate = false;
+
+        // Find a key that is not current and not used by a current backup set. There is no current key before format 6.
+        if (keyIdCurrent != NULL)
+        {
+            for (unsigned int keyIdx = 0; keyIdx < cipherSpecMapSize(cipherSpecMap); keyIdx++)
+            {
+                const String *const keyId = cipherSpecMapGetIdx(cipherSpecMap, keyIdx)->id;
+
+                if (!strEq(keyId, keyIdCurrent) && !strLstExists(keyIdUsedList, keyId))
+                {
+                    keyRemoveCandidate = true;
+                    break;
+                }
+            }
+        }
+
+        if (keyRemoveCandidate)
+        {
+            // Add the key ids of backup history manifests
+            const StringList *const historyYearList = storageListP(
+                storageRepoIdx(repoIdx), STRDEF(STORAGE_REPO_BACKUP "/" BACKUP_PATH_HISTORY), .expression = STRDEF("^2[0-9]{3}$"));
+
+            for (unsigned int historyYearIdx = 0; historyYearIdx < strLstSize(historyYearList); historyYearIdx++)
+            {
+                const String *const historyPath = strNewFmt(
+                    STORAGE_REPO_BACKUP "/" BACKUP_PATH_HISTORY "/%s", strZ(strLstGet(historyYearList, historyYearIdx)));
+
+                // Skip a history path removed by history retention. In dry-run mode it is still on disk.
+                if (strLstExists(historyRemoveList, historyPath))
+                    continue;
+
+                const StringList *const historyList = storageListP(
+                    storageRepoIdx(repoIdx), historyPath,
+                    .expression = strNewFmt(
+                        "%s\\.manifest\\.%s$",
+                        strZ(backupRegExpP(.full = true, .differential = true, .incremental = true, .noAnchorEnd = true)),
+                        strZ(compressTypeStr(compressTypeGz))));
+
+                for (unsigned int historyIdx = 0; historyIdx < strLstSize(historyList); historyIdx++)
+                {
+                    const String *const historyFile = strLstGet(historyList, historyIdx);
+
+                    // Skip a history manifest removed by history retention. In dry-run mode it is still on disk.
+                    if (!strLstExists(historyRemoveList, strNewFmt("%s/%s", strZ(historyPath), strZ(historyFile))))
+                        strLstAddIfMissing(keyIdUsedList, strSubN(historyFile, 0, DATE_TIME_LEN + 1));
+                }
+            }
+
+            // A backup set with no key of its own uses the shared key
+            for (unsigned int keyIdx = 0; keyIdx < strLstSize(keyIdUsedList); keyIdx++)
+            {
+                if (cipherSpecMapFind(cipherSpecMap, strLstGet(keyIdUsedList, keyIdx)) == NULL)
+                {
+                    strLstAdd(keyIdUsedList, CIPHER_SPEC_MAP_ID_DEFAULT_STR);
+                    break;
+                }
+            }
+
+            // Remove keys that are not current and not used
+            StringList *const keyIdRemoveList = strLstNew();
+
+            for (unsigned int keyIdx = 0; keyIdx < cipherSpecMapSize(cipherSpecMap); keyIdx++)
+            {
+                const String *const keyId = cipherSpecMapGetIdx(cipherSpecMap, keyIdx)->id;
+
+                if (!strEq(keyId, keyIdCurrent) && !strLstExists(keyIdUsedList, keyId))
+                    strLstAdd(keyIdRemoveList, keyId);
+            }
+
+            for (unsigned int keyIdx = 0; keyIdx < strLstSize(keyIdRemoveList); keyIdx++)
+            {
+                infoBackupCipherRemove(infoBackup, strLstGet(keyIdRemoveList, keyIdx));
+
+                LOG_INFO_FMT(
+                    "%s: remove backup key id %s", cfgOptionGroupName(cfgOptGrpRepo, repoIdx),
+                    strZ(strLstGet(keyIdRemoveList, keyIdx)));
+            }
+
+            // Store the new backup info only if the dry-run mode is disabled
+            if (!cfgOptionValid(cfgOptDryRun) || !cfgOptionBool(cfgOptDryRun))
+                infoBackupRepoIdxSave(repoIdx);
         }
     }
     MEM_CONTEXT_TEMP_END();
@@ -1433,7 +1556,10 @@ cmdExpire(void)
                 removeExpiredBackup(infoBackup, adhocBackupLabel, repoIdx);
                 StringList *const archiveRemoveList = strLstNew();
                 const bool archiveNewer = removeExpiredArchive(infoBackup, timeBasedFullRetention, archiveRemoveList, repoIdx);
-                removeExpiredHistory(infoBackup, repoIdx);
+                const StringList *const historyRemoveList = removeExpiredHistory(infoBackup, repoIdx);
+
+                // Remove backup set keys not used by backups in backup.info or by backup history manifests
+                expireBackupCipher(infoBackup, historyRemoveList, repoIdx);
 
                 // Remove archive keys when all retained WAL is newer than the oldest retained backup and rotate the archive key
                 expireArchiveCipher(infoBackup, archiveNewer, archiveRemoveList, repoIdx);

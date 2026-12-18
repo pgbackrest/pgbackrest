@@ -788,6 +788,10 @@ testRun(void)
                     protocolClientSessionRequestP(session), ProtocolError,
                     "client state is 'response' but expected 'idle'");
 
+                TEST_RESULT_UINT(lstSize(client->sessionList), 2, "session list size");
+                TEST_RESULT_VOID(protocolClientSessionFree(session), "free session");
+                TEST_RESULT_UINT(lstSize(client->sessionList), 1, "session removed from list");
+
                 client->state = protocolClientStateIdle;
 
                 // -----------------------------------------------------------------------------------------------------------------
@@ -1370,23 +1374,16 @@ testRun(void)
                     TEST_RESULT_STR_Z(
                         ioReadLine(ioFdReadNewOpen(STRDEF("disconnect"), disconnectPipe[0], 5000)), "", "wait for disconnect");
 
+                    TEST_RESULT_UINT(protocolParallelProcess(parallel), 1, "process job");
+                    TEST_RESULT_UINT(lstSize(client->sessionList), 0, "session list is empty");
+
                     if (disconnectWithoutResponse)
                     {
-                        // Check the job's EOF below because session cleanup masks it with a second error
-                        TEST_ERROR(
-                            protocolParallelProcess(parallel), ProtocolError, "client state is 'response' but expected 'idle'");
-
-                        // Clear the session list because the failed session was freed without removing its entry
-                        lstClear(client->sessionList);
-
                         TEST_RESULT_INT(protocolParallelJobErrorCode(job), errorTypeCode(&FormatError), "check EOF error");
                         TEST_RESULT_STR_Z(protocolParallelJobErrorMessage(job), "unexpected EOF", "check EOF message");
                     }
                     else
-                    {
-                        TEST_RESULT_UINT(protocolParallelProcess(parallel), 1, "process job");
                         TEST_RESULT_UINT(pckReadU32P(protocolParallelJobResult(job)), 1, "check result is 1");
-                    }
 
                     TEST_RESULT_PTR(protocolParallelResult(parallel), job, "get completed job");
                     TEST_RESULT_BOOL(protocolParallelDone(parallel), true, "check done");
