@@ -3,12 +3,11 @@ Protocol Parallel Executor
 ***********************************************************************************************************************************/
 #include <build.h>
 
-#include <string.h>
-#include <sys/select.h>
+#include <limits.h>
+#include <poll.h>
 
 #include "common/debug.h"
 #include "common/log.h"
-#include "common/macro.h"
 #include "common/type/keyValue.h"
 #include "common/type/list.h"
 #include "protocol/helper.h"
@@ -32,7 +31,8 @@ struct ProtocolParallel
     List *clientList;                                               // List of clients to process jobs
     List *jobList;                                                  // List of jobs to be processed
 
-    ProtocolParallelJobData *clientJobList;                         // Jobs being processing by each client
+    ProtocolParallelJobData *clientJobList;                         // Jobs being processed by each client
+    struct pollfd *pollList;                                        // Read descriptors indexed by client
 
     ProtocolParallelJobState state;                                 // Overall state of job processing
 };
@@ -47,6 +47,7 @@ protocolParallelNew(const TimeMSec timeout, ParallelJobCallback *const callbackF
         FUNCTION_LOG_PARAM_P(VOID, callbackData);
     FUNCTION_LOG_END();
 
+    ASSERT(timeout <= INT_MAX);
     ASSERT(callbackFunction != NULL);
     ASSERT(callbackData != NULL);
 
@@ -109,6 +110,7 @@ protocolParallelProcess(ProtocolParallel *const this)
             MEM_CONTEXT_OBJ_BEGIN(this)
             {
                 this->clientJobList = memNew(lstSize(this->clientList) * sizeof(ProtocolParallelJobData));
+                this->pollList = memNew(lstSize(this->clientList) * sizeof(struct pollfd));
 
                 for (unsigned int jobIdx = 0; jobIdx < lstSize(this->clientList); jobIdx++)
                     this->clientJobList[jobIdx] = (ProtocolParallelJobData){0};
@@ -118,52 +120,42 @@ protocolParallelProcess(ProtocolParallel *const this)
             this->state = protocolParallelJobStateRunning;
         }
 
-        // Initialize the file descriptor set used for select
-        fd_set selectSet;
-        FD_ZERO(&selectSet);
-        int fdMax = -1;
-
-        // Find clients that are running jobs
-        unsigned int clientRunningTotal = 0;
+        // Keep the client index stable. poll() ignores negative descriptors for idle and released clients.
+        bool clientRunning = false;
 
         for (unsigned int clientIdx = 0; clientIdx < lstSize(this->clientList); clientIdx++)
         {
             if (this->clientJobList[clientIdx].job != NULL)
             {
-                int fd = protocolClientIoReadFd(*(ProtocolClient **)lstGet(this->clientList, clientIdx));
-                FD_SET(fd, &selectSet);
-
-                // Find the max file descriptor needed for select()
-                MAX_ASSIGN(fdMax, fd);
-
-                clientRunningTotal++;
+                this->pollList[clientIdx] = (struct pollfd)
+                {
+                    .fd = protocolClientIoReadFd(*(ProtocolClient **)lstGet(this->clientList, clientIdx)),
+                    .events = POLLIN,
+                };
+                clientRunning = true;
             }
+            else
+                this->pollList[clientIdx].fd = -1;
         }
 
         // If clients are running then wait for one to finish
-        if (clientRunningTotal > 0)
+        if (clientRunning)
         {
-            // Initialize timeout struct used for select. Recreate this structure each time since Linux (at least) will modify it.
-            struct timeval timeoutSelect;
-            timeoutSelect.tv_sec = (time_t)(this->timeout / MSEC_PER_SEC);
-            timeoutSelect.tv_usec = (suseconds_t)(this->timeout % MSEC_PER_SEC * 1000);
+            const int ready = poll(this->pollList, lstSize(this->clientList), (int)this->timeout);
+            THROW_ON_SYS_ERROR(ready == -1, AssertError, "unable to poll parallel client(s)");
 
-            // Determine if there is data to be read
-            const int completed = select(fdMax + 1, &selectSet, NULL, NULL, &timeoutSelect);
-            THROW_ON_SYS_ERROR(completed == -1, AssertError, "unable to select from parallel client(s)");
-
-            // If any jobs have completed then get the results
-            if (completed > 0)
+            if (ready > 0)
             {
                 for (unsigned int clientIdx = 0; clientIdx < lstSize(this->clientList); clientIdx++)
                 {
                     ProtocolParallelJob *const job = this->clientJobList[clientIdx].job;
 
-                    if (job != NULL &&
-                        FD_ISSET(
-                            protocolClientIoReadFd(*(ProtocolClient **)lstGet(this->clientList, clientIdx)),
-                            &selectSet))
+                    if (job != NULL && this->pollList[clientIdx].revents != 0)
                     {
+                        if (this->pollList[clientIdx].revents & POLLNVAL)
+                            THROW_FMT(AssertError, "invalid read descriptor for parallel client %u", clientIdx + 1);
+
+                        // Read on hangup too so buffered responses are preserved and EOF is detected
                         MEM_CONTEXT_TEMP_BEGIN()
                         {
                             TRY_BEGIN()
@@ -182,10 +174,10 @@ protocolParallelProcess(ProtocolParallel *const this)
                             protocolClientSessionFree(this->clientJobList[clientIdx].session);
                         }
                         MEM_CONTEXT_TEMP_END();
+
+                        result++;
                     }
                 }
-
-                result = (unsigned int)completed;
             }
         }
 
