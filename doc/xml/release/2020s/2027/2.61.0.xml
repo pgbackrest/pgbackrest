@@ -126,6 +126,22 @@
 
                 <p>The archive lock is acquired for each repository before the async process is started. When the lock for one repository was acquired but the lock for a later repository was held by another process, e.g. a prior async process that was still exiting, the first lock was not released and the next attempt failed with <code>lock on file '[stanza]-archive-[repo].lock' already held</code>. <postgres/> retried the command so no WAL was lost, but the assertion was written to the log. All locks are now released when any lock cannot be acquired.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2948"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="qinru.yao"/>
+                    <release-item-ideator id="stefan.fercot"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix protocol session cleanup after a protocol error.</p>
+
+                <p>When a request to a local or remote process failed, e.g. on an unexpected EOF or a timeout, cleanup of the session could fail with <code>client state is 'response' but expected 'idle'</code> and this error was reported in place of the original error. The session was also freed without being removed from the list of sessions and was accessed again when the connection was closed. The session is now removed from the list first and cleanup no longer uses a connection that has failed.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>

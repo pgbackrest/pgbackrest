@@ -784,6 +784,10 @@ testRun(void)
                     protocolClientSessionRequestP(session), ProtocolError,
                     "client state is 'response' but expected 'idle'");
 
+                TEST_RESULT_UINT(lstSize(client->sessionList), 2, "session list size");
+                TEST_RESULT_VOID(protocolClientSessionFree(session), "free session");
+                TEST_RESULT_UINT(lstSize(client->sessionList), 1, "session removed from list");
+
                 client->state = protocolClientStateIdle;
 
                 // -----------------------------------------------------------------------------------------------------------------
