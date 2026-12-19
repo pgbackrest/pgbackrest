@@ -265,8 +265,8 @@ jsonReadPush(JsonRead *const this, const JsonType type, const bool key)
     if (typeActual != type)
         THROW_FMT(JsonFormatError, "expected '%s' but found '%s' at: %s", zNewStrId(type), zNewStrId(typeActual), this->json);
 
-    // If the container stack has not been created yet
-    if (this->stack == NULL)
+    // If not in a container, i.e. the stack has not been created yet or was emptied by a reset
+    if (this->stack == NULL || lstEmpty(this->stack))
     {
         ASSERT(!key);
 
@@ -281,7 +281,7 @@ jsonReadPush(JsonRead *const this, const JsonType type, const bool key)
             FUNCTION_TEST_RETURN_VOID();
         }
         // Create the container stack
-        else
+        else if (this->stack == NULL)
         {
             MEM_CONTEXT_OBJ_BEGIN(this)
             {
@@ -640,7 +640,7 @@ jsonReadKeyExpect(JsonRead *const this, const String *const key)
     // Check that we are currently reading an object
     jsonReadConsumeWhiteSpace(this);
 
-    JsonWriteStack *const item = lstGetLast(this->stack);
+    JsonWriteStack *item = lstGetLast(this->stack);
     ASSERT(item->type == jsonTypeObjectBegin);
 
     // Read until object end
@@ -671,8 +671,9 @@ jsonReadKeyExpect(JsonRead *const this, const String *const key)
             break;
         }
 
-        // Skip the value and continue
+        // Skip the value and continue. Get the object again because skipping a container can move the items in the stack.
         jsonReadSkip(this);
+        item = lstGetLast(this->stack);
     }
 
     FUNCTION_TEST_RETURN(BOOL, result);
@@ -805,6 +806,33 @@ jsonReadObjectEnd(JsonRead *const this)
     this->json++;
 
     FUNCTION_TEST_RETURN_VOID();
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN JsonRead *
+jsonReadReset(JsonRead *const this, const String *const json)
+{
+    // Log the reader as a pointer because JSON_READ logs the prior JSON, which the caller may have freed
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM_P(VOID, this);
+        FUNCTION_TEST_PARAM(STRING, json);
+    FUNCTION_TEST_END();
+
+    ASSERT(this != NULL);
+    ASSERT(json != NULL);
+
+    this->json = strZ(json);
+    this->key = false;
+    this->complete = false;
+
+    // Empty the container stack but keep its memory, which lstClear() would free
+    if (this->stack != NULL)
+    {
+        while (!lstEmpty(this->stack))
+            lstRemoveLast(this->stack);
+    }
+
+    FUNCTION_TEST_RETURN(JSON_READ, this);
 }
 
 /**********************************************************************************************************************************/
@@ -1180,6 +1208,26 @@ jsonReadUInt64(JsonRead *const this)
 }
 
 /**********************************************************************************************************************************/
+FN_EXTERN void
+jsonReadValidate(JsonRead *const this)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(JSON_READ, this);
+    FUNCTION_TEST_END();
+
+    ASSERT(this != NULL);
+    ASSERT(!this->complete && (this->stack == NULL || lstEmpty(this->stack)));
+
+    jsonReadSkip(this);
+    jsonReadConsumeWhiteSpace(this);
+
+    if (*this->json != '\0')
+        THROW_FMT(JsonFormatError, "characters after JSON at: %s", this->json);
+
+    FUNCTION_TEST_RETURN_VOID();
+}
+
+/**********************************************************************************************************************************/
 static Variant *
 jsonReadVarRecurse(JsonRead *const this)
 {
@@ -1302,33 +1350,6 @@ jsonToVar(const String *const json)
 }
 
 /**********************************************************************************************************************************/
-FN_EXTERN void
-jsonValidate(const String *const json)
-{
-    FUNCTION_TEST_BEGIN();
-        FUNCTION_TEST_PARAM(STRING, json);
-    FUNCTION_TEST_END();
-
-    MEM_CONTEXT_TEMP_BEGIN()
-    {
-        JsonRead *const read = jsonReadNew(json);
-
-        MEM_CONTEXT_PRIOR_BEGIN()
-        {
-            jsonReadSkip(read);
-            jsonReadConsumeWhiteSpace(read);
-
-            if (*read->json != '\0')
-                THROW_FMT(JsonFormatError, "characters after JSON at: %s", read->json);
-        }
-        MEM_CONTEXT_PRIOR_END();
-    }
-    MEM_CONTEXT_TEMP_END();
-
-    FUNCTION_TEST_RETURN_VOID();
-}
-
-/**********************************************************************************************************************************/
 #ifdef DEBUG
 
 FN_EXTERN void
@@ -1377,8 +1398,8 @@ jsonWritePush(JsonWrite *const this, const JsonType type, const String *const ke
     if (this->complete)
         THROW(JsonFormatError, "JSON write is complete");
 
-    // If the container stack jas not been created yet
-    if (this->stack == NULL)
+    // If not in a container, i.e. the stack has not been created yet or was emptied by a reset
+    if (this->stack == NULL || lstEmpty(this->stack))
     {
         ASSERT(key == NULL);
 
@@ -1389,7 +1410,7 @@ jsonWritePush(JsonWrite *const this, const JsonType type, const String *const ke
             FUNCTION_TEST_RETURN_VOID();
         }
         // Create the container stack
-        else
+        else if (this->stack == NULL)
         {
             MEM_CONTEXT_OBJ_BEGIN(this)
             {
@@ -1694,6 +1715,30 @@ jsonWriteObjectEnd(JsonWrite *const this)
 
     jsonWritePop(this ASSERT_PARAM(jsonTypeObjectEnd));
     strCatChr(this->json, '}');
+
+    FUNCTION_TEST_RETURN(JSON_WRITE, this);
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN JsonWrite *
+jsonWriteReset(JsonWrite *const this)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(JSON_WRITE, this);
+    FUNCTION_TEST_END();
+
+    ASSERT(this != NULL);
+
+    strTrunc(this->json);
+    this->key = false;
+    this->complete = false;
+
+    // Empty the container stack but keep its memory, which lstClear() would free
+    if (this->stack != NULL)
+    {
+        while (!lstEmpty(this->stack))
+            lstRemoveLast(this->stack);
+    }
 
     FUNCTION_TEST_RETURN(JSON_WRITE, this);
 }
