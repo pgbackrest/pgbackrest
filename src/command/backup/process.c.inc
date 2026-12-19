@@ -325,8 +325,8 @@ backupJobResult(
             {
                 *currentPercentComplete = percentComplete;
                 cmdLockWriteP(
-                    .percentComplete = VARUINT(*currentPercentComplete), .sizeComplete = VARUINT64(*sizeProgress),
-                    .size = VARUINT64(sizeTotal));
+                    cfgOptionGroupIdxDefault(cfgOptGrpRepo), .percentComplete = VARUINT(*currentPercentComplete),
+                    .sizeComplete = VARUINT64(*sizeProgress), .size = VARUINT64(sizeTotal));
             }
         }
         MEM_CONTEXT_TEMP_END();
@@ -918,8 +918,8 @@ backupProcess(const BackupData *const backupData, Manifest *const manifest, cons
         // Initialize percent complete and bytes completed/total
         unsigned int currentPercentComplete = 0;
         cmdLockWriteP(
-            .percentComplete = VARUINT(currentPercentComplete), .sizeComplete = VARUINT64(sizeProgress),
-            .size = VARUINT64(sizeTotal));
+            cfgOptionGroupIdxDefault(cfgOptGrpRepo), .percentComplete = VARUINT(currentPercentComplete),
+            .sizeComplete = VARUINT64(sizeProgress), .size = VARUINT64(sizeTotal));
 
         MEM_CONTEXT_TEMP_RESET_BEGIN()
         {

@@ -2252,7 +2252,7 @@ testRun(void)
         TEST_RESULT_VOID(cmdLockAcquireP(), "acquire restore lock");
 
         TEST_RESULT_UINT(
-            restoreJobResult(manifest, job, NULL, 0, 0,
+            restoreJobResult(manifest, job, 0, NULL, 0, 0,
                              &checksumErrorFileTotal, &currentPercentComplete), 0, "log noop result");
         TEST_RESULT_VOID(cmdLockReleaseP(), "release restore lock");
 
@@ -2504,7 +2504,13 @@ testRun(void)
             infoArchive, storageRepoIdxWrite(1), INFO_ARCHIVE_PATH_FILE_STR,
             cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF(TEST_CIPHER_PASS)));
 
-        TEST_RESULT_VOID(hrnCmdRestore(), "successful restore");
+        // Restore without the harness to check the lock files before they are released
+        lockInit(TEST_PATH_STR, cfgOptionStr(cfgOptExecId));
+        TEST_RESULT_VOID(cmdLockAcquireP(), "acquire restore lock");
+        TEST_RESULT_VOID(cmdRestore(), "successful restore");
+        TEST_RESULT_PTR(cmdLockRead(lockTypeRestore, STRDEF("test1"), 0).data.size, NULL, "no progress in repo1 lock");
+        TEST_RESULT_UINT(varUInt64(cmdLockRead(lockTypeRestore, STRDEF("test1"), 1).data.size), 3, "progress in repo2 lock");
+        TEST_RESULT_VOID(cmdLockReleaseP(), "release restore lock");
 
         TEST_RESULT_LOG(
             zNewFmt(
