@@ -4,7 +4,7 @@
 project(
     'pgbackrest',
     ['c'],
-    version: '2.60.1',
+    version: '2.60.2dev',
     license: 'MIT',
     meson_version: '>=0.55.3',
     default_options: [

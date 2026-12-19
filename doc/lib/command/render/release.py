@@ -156,12 +156,14 @@ def release_history_update(path_repo, path_doc):
     if os.path.isfile(path_history):
         history = json.loads(file_read(path_history))
 
-        if (
-            isinstance(history, dict)
-            and history["head"][0]["commit"] == head
-            and {version: tag_list[0]["commit"] for version, tag_list in history["tag"].items()} == tag_map
-        ):
-            return related
+        if isinstance(history, dict) and history["head"][0]["commit"] == head:
+            # The history of a tag is empty when the tag is in the history of HEAD
+            head_set = {commit["commit"] for commit in history["head"]}
+
+            if {version: tag_list[0]["commit"] if len(tag_list) > 0 else None for version, tag_list in history["tag"].items()} == {
+                version: None if commit in head_set else commit for version, commit in tag_map.items()
+            }:
+                return related
 
     # The history of a patch release is the commits of its tag that are not in the history of HEAD
     history = {
@@ -343,13 +345,23 @@ class _Release:
         )
 
     ################################################################################################################################
+    def _bug_fix_branch(self, version):
+        """Is this a bug fix release built on a branch that is not in the history of HEAD?
+
+        The history of the tag is empty when the release is in the history of HEAD, e.g. when HEAD is a later bug fix release built
+        on the same branch."""
+
+        return _VERSION_BUG_FIX_EXP.match(version) is not None and self.history_tag.get(version) != []
+
+    ################################################################################################################################
     def _commit_list(self, version, release_idx, release_all):
         """Every commit that belongs to a release, and whether the items of the release are checked against them.
 
         A bug fix release that is not the most recent was built on a branch of its own, so its commits are read from the history of
-        its tag. It is skipped when there is no history for its tag."""
+        its tag. It is skipped when there is no history for its tag. A bug fix release in the history of HEAD is read from the
+        history of HEAD."""
 
-        bug_fix = _VERSION_BUG_FIX_EXP.match(version) is not None and release_idx != 0
+        bug_fix = self._bug_fix_branch(version) and release_idx != 0
 
         if version < "2.01" or (bug_fix and version not in self.history_tag):
             return [], [], {}, False
@@ -367,14 +379,14 @@ class _Release:
 
         commit_begin = None if commit_begin is None else commit_begin["commit"]
 
-        # Skip back over bug fix releases, which were built on branches of their own. The tag history of a bug fix release ends
-        # at the release before it.
+        # Skip back over bug fix releases that were built on branches of their own. The tag history of a bug fix release ends at the
+        # release before it.
         last_idx = release_idx + 1
 
         while (
             not bug_fix
             and last_idx < len(release_all)
-            and _VERSION_BUG_FIX_EXP.match(xml_node_attribute(release_all[last_idx], "version", True))
+            and self._bug_fix_branch(xml_node_attribute(release_all[last_idx], "version", True))
         ):
             last_idx += 1
 
