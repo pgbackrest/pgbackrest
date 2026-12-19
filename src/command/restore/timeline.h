@@ -10,8 +10,9 @@ Timeline Management
 /***********************************************************************************************************************************
 Functions
 ***********************************************************************************************************************************/
-// Verify that target timeline is valid for a backup
-FN_EXTERN void timelineVerify(
+// Verify that target timeline is valid for a backup. Returns true when the target timeline is a number equal to the backup
+// timeline.
+FN_EXTERN bool timelineVerify(
     const Storage *storageRepo, const String *archiveId, unsigned int pgVersion, unsigned int timelineBackup, uint64_t lsnBackup,
     const String *timelineTargetStr, unsigned int recoveryType, const CipherSpecMap *cipherSpecArchive);
 

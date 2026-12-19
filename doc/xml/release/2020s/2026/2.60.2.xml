@@ -1,4 +1,25 @@
 <release date="XXXX-XX-XX" version="2.60.2dev" title="UNDER DEVELOPMENT">
+    <release-core-list>
+        <release-bug-list>
+            <release-item>
+                <commit subject="Fix restore with a numeric target timeline equal to the backup timeline.">
+                    <github-pull-request id="2935"/>
+                </commit>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="stefan.fercot"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>restore</cmd> when <br-option>target-timeline</br-option> is the timeline of the backup.</p>
+
+                <p><postgres/> requires a history file for a numeric <setting>recovery_target_timeline</setting> other than 1. <cmd>restore</cmd> did not check for the history file when the target timeline was the timeline of the backup. When the history file had been expired the restore succeeded but <postgres/> failed to start. A target timeline equal to the timeline of the backup is now set to <id>current</id>.</p>
+            </release-item>
+        </release-bug-list>
+    </release-core-list>
+
     <release-doc-list>
         <release-improvement-list>
             <release-item>
