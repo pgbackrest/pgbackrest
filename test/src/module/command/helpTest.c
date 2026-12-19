@@ -51,7 +51,7 @@ testRun(void)
         "    annotate        add or modify backup annotation\n"
         "    archive-get     get a WAL segment from the archive\n"
         "    archive-push    push a WAL segment to the archive\n"
-        "    backup          backup a database cluster\n"
+        "    backup          back up a database cluster\n"
         "    check           check the configuration\n"
         "    expire          expire backups that exceed retention\n"
         "    help            get help\n"
@@ -563,7 +563,7 @@ testRun(void)
         optionHelp = zNewFmt(
             "%s - 'backup' command - 'repo-retention-archive' option help\n"
             "\n"
-            "Number of backups worth of continuous WAL to retain.\n"
+            "Number of backups' worth of continuous WAL to retain.\n"
             "\n"
             "NOTE: WAL segments required to make a backup consistent are always retained\n"
             "until the backup is expired regardless of how this option is configured.\n"
