@@ -139,6 +139,16 @@
 
                 <p>Fix typos and grammar in the reference and user guide.</p>
             </release-item>
+
+            <release-item>
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Update <postgres/> versions in the user guides.</p>
+
+                <p>The <proper>RHEL</proper> user guide now uses <postgres/> 15 and upgrades to 16. The <proper>Debian</proper> user guide now uses <postgres/> 18 and upgrades to 19.</p>
+            </release-item>
         </release-improvement-list>
 
         <release-development-list>
