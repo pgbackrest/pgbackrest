@@ -182,18 +182,24 @@ Macros for defining groups of functions that implement various queries and comma
     {.session = sessionParam, .function = HRN_PQ_CLEAR},                                                                           \
     {.session = sessionParam, .function = HRN_PQ_GETRESULT, .resultNull = true}
 
-#define HRN_PQ_SCRIPT_WAL_SWITCH(sessionParam, walNameParam, walFileNameParam)                                                     \
-    {.session = sessionParam, .function = HRN_PQ_SENDQUERY,                                                                        \
-        .param = "[\"select pg_catalog.pg_" walNameParam "file_name(pg_catalog.pg_switch_" walNameParam "())::text\"]",            \
+#define HRN_PQ_SCRIPT_WAL_SWITCH(sessionParam, walNameParam, lsnParam, walSegmentNameParam)                                        \
+    {.session = sessionParam,                                                                                                      \
+        .function = HRN_PQ_SENDQUERY,                                                                                              \
+        .param =                                                                                                                   \
+            "[\"select lsn::text as lsn,\\n"                                                                                       \
+            "       pg_catalog.pg_" walNameParam "file_name(lsn)::text as wal_segment_name\\n"                                     \
+            "  from pg_catalog.pg_switch_" walNameParam "() as lsn\"]",                                                            \
         .resultInt = 1},                                                                                                           \
     {.session = sessionParam, .function = HRN_PQ_CONSUMEINPUT},                                                                    \
     {.session = sessionParam, .function = HRN_PQ_ISBUSY},                                                                          \
     {.session = sessionParam, .function = HRN_PQ_GETRESULT},                                                                       \
     {.session = sessionParam, .function = HRN_PQ_RESULTSTATUS, .resultInt = PGRES_TUPLES_OK},                                      \
     {.session = sessionParam, .function = HRN_PQ_NTUPLES, .resultInt = 1},                                                         \
-    {.session = sessionParam, .function = HRN_PQ_NFIELDS, .resultInt = 1},                                                         \
+    {.session = sessionParam, .function = HRN_PQ_NFIELDS, .resultInt = 2},                                                         \
     {.session = sessionParam, .function = HRN_PQ_FTYPE, .param = "[0]", .resultInt = HRN_PQ_TYPE_TEXT},                            \
-    {.session = sessionParam, .function = HRN_PQ_GETVALUE, .param = "[0,0]", .resultZ = walFileNameParam},                         \
+    {.session = sessionParam, .function = HRN_PQ_FTYPE, .param = "[1]", .resultInt = HRN_PQ_TYPE_TEXT},                            \
+    {.session = sessionParam, .function = HRN_PQ_GETVALUE, .param = "[0,0]", .resultZ = lsnParam},                                 \
+    {.session = sessionParam, .function = HRN_PQ_GETVALUE, .param = "[0,1]", .resultZ = walSegmentNameParam},                      \
     {.session = sessionParam, .function = HRN_PQ_CLEAR},                                                                           \
     {.session = sessionParam, .function = HRN_PQ_GETRESULT, .resultNull = true}
 

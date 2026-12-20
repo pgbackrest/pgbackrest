@@ -64,6 +64,21 @@
 
                 <p>When <cmd>expire</cmd> processed more than one repository, expired <path>backup.history</path> manifests were found by listing the first configured repository and then removed from each repository. Manifests that existed only on another repository were never removed by <br-option>repo-retention-history</br-option>.</p>
             </release-item>
+
+            <release-item>
+                <github-issue id="2939"/>
+                <github-pull-request id="2940"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="mogadanielmk5"/>
+                    <release-item-contributor id="stefan.fercot"/>
+                    <release-item-reviewer id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>check</cmd> timeout after a concurrent WAL switch on <postgres/> &gt;= 17.</p>
+
+                <p><cmd>check</cmd> creates a restore point and then switches WAL to get the segment to wait for in the archive. When the WAL was switched between the two queries, e.g. by <setting>archive_timeout</setting>, the switch did nothing and <postgres/> &gt;= 17 returned the name of the current segment. That segment was still open so <cmd>check</cmd> failed with an archive timeout error even though archiving was working. <cmd>check</cmd> now waits for the prior segment in this case.</p>
+            </release-item>
         </release-bug-list>
     </release-core-list>
 
