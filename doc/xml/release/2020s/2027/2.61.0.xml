@@ -465,6 +465,18 @@
                 <p><file>SECURITY.md</file> describes how to report vulnerabilities privately using <proper>GitHub</proper> private vulnerability reporting or <id>security@pgbackrest.org</id>. The <proper>OpenSSF Security Insights</proper> file describes the project administrators, the release process, and the security tools run in CI and before release.</p>
             </release-item>
         </release-feature-list>
+
+        <release-improvement-list>
+            <release-item>
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Update <postgres/> versions in the user guides.</p>
+
+                <p>The <proper>RHEL</proper> user guide now uses <postgres/> 15 and upgrades to 16. The <proper>Debian</proper> user guide now uses <postgres/> 18 and upgrades to 19.</p>
+            </release-item>
+        </release-improvement-list>
     </release-doc-list>
 
     <release-test-list>
