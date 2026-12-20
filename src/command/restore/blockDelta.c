@@ -182,7 +182,7 @@ blockDeltaNew(
                     BlockDeltaBlock blockDeltaBlockNew =
                     {
                         .no = blockMapItem->block,
-                        .offset = blockMapIdx * blockSize,
+                        .offset = (uint64_t)blockMapIdx * blockSize,
                     };
 
                     memcpy(blockDeltaBlockNew.checksum, blockMapItem->checksum, SIZE_OF_STRUCT_MEMBER(BlockDeltaBlock, checksum));

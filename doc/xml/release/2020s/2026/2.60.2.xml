@@ -113,6 +113,20 @@
 
                 <p>When a request to a local or remote process failed, e.g. on an unexpected EOF or a timeout, cleanup of the session could fail with <code>client state is 'response' but expected 'idle'</code> and this error was reported in place of the original error. The session was also freed without being removed from the list of sessions and was accessed again when the connection was closed. The session is now removed from the list first and cleanup no longer uses a connection that has failed.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2949"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Fix possible block incremental offset overflow on 32-bit platforms.</p>
+
+                <p>The offset of a block was calculated with 32-bit arithmetic on 32-bit platforms and overflowed for files larger than 4GiB stored with block incremental. <cmd>restore</cmd> wrote blocks beyond 4GiB at the wrong offset in the file and then failed with a checksum error when the restored file was verified. The <cmd>manifest</cmd> command reported the same incorrect offsets. Files this large require a non-default relation segment size or a large file that is not a relation. 64-bit platforms were not affected.</p>
+            </release-item>
         </release-bug-list>
     </release-core-list>
 

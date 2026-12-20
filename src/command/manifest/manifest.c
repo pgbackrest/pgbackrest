@@ -163,7 +163,7 @@ cmdManifestBlockDelta(
                 ManifestBlockDeltaBlock blockDeltaBlockNew =
                 {
                     .no = blockMapItem->block,
-                    .offset = blockMapIdx * blockSize,
+                    .offset = (uint64_t)blockMapIdx * blockSize,
                 };
 
                 memcpy(
