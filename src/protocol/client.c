@@ -475,29 +475,33 @@ protocolClientSessionFreeResource(THIS_VOID)
 
     ASSERT(this != NULL);
 
-    // If a result is queued then read it before sending cancel
-    if (protocolClientSessionQueued(this))
-    {
-        // Free stored result
-        if (this->stored)
-        {
-            pckReadFree(this->packRead);
-        }
-        // Else read and free result
-        else
-            pckReadFree(protocolClientResponseInternal(this));
-    }
-
-    // If open then cancel
-    if (this->pub.open)
-    {
-        protocolClientRequestInternal(this, protocolCommandTypeCancel, NULL);
-        protocolClientResponseInternal(this);
-        ASSERT(!this->pub.open);
-    }
-
     // Remove from session list
     lstRemoveIdx(this->client->sessionList, protocolClientSessionFindIdx(this->client, this->sessionId));
+
+    // Skip the queued result and cancel when a prior error left the client in a state other than idle
+    if (this->client->state == protocolClientStateIdle)
+    {
+        // If a result is queued then read it before sending cancel
+        if (protocolClientSessionQueued(this))
+        {
+            // Free stored result
+            if (this->stored)
+            {
+                pckReadFree(this->packRead);
+            }
+            // Else read and free result
+            else
+                pckReadFree(protocolClientResponseInternal(this));
+        }
+
+        // If open then cancel
+        if (this->pub.open)
+        {
+            protocolClientRequestInternal(this, protocolCommandTypeCancel, NULL);
+            protocolClientResponseInternal(this);
+            ASSERT(!this->pub.open);
+        }
+    }
 
     FUNCTION_LOG_RETURN_VOID();
 }
