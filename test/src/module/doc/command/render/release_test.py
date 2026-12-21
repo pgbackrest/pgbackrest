@@ -1187,6 +1187,26 @@ def test_release_render_patch():
         ["2.60.2", "2.60.1", "2.60.0", "1.00"],
     )
 
+    # A patch release in the history of HEAD is checked against the history of HEAD
+    release_list = release_list.replace('version="2.61.0" title="Next"', 'version="2.60.3dev" title="UNDER DEVELOPMENT"')
+    history = [("v0", "Begin v2.60.3 development.")] + history_tag["2.60.2"] + PATCH_HISTORY[3:]
+
+    root = _render(_doc(release_list), dev=True, history=history, history_tag={"2.60.2": [], "2.60.1": []})
+    release = xml_node_child_list(xml_node_child_list(root, "section")[2], "section")[0]
+
+    assert_equal(xml_node_attribute(release, "id"), "2.60.2")
+    assert_in('commit/u1"', _item_html(release)[0])
+
+    with assert_raises(ToolError) as raised:
+        _render(
+            _doc(release_list.replace("<p>Fix an earlier bug.</p>", "<p>Fix a later bug.</p>")),
+            dev=True,
+            history=history,
+            history_tag={"2.60.2": [], "2.60.1": []},
+        )
+
+    assert_in("unable to find commit or no subject match for release 2.60.1 item 'Fix a later bug.'", str(raised.exception))
+
     # A patch release with no history for its tag is not checked
     _render(
         _doc(PATCH_RELEASE_LIST.replace("<p>Fix the build on a branch.</p>", "<p>Fix the build elsewhere.</p>")),
@@ -1308,6 +1328,38 @@ def test_release_history_update():
             [commit["subject"] for commit in json.loads(file_read(path_history))["tag"]["2.60.1"]],
             ["v2.60.1: Patch.", "Fix a bug on a branch."],
         )
+
+        # The history of a patch release in the history of HEAD is empty
+        exec_one("git -C %s checkout -q patch" % path)
+
+        release_history_update(path, path_doc)
+
+        history = json.loads(file_read(path_history))
+
+        assert_equal(history["head"][0]["subject"], "v2.60.1: Patch.")
+        assert_equal(history["tag"], {"2.60.1": []})
+
+        # The history is not written while the tag is in the history of HEAD
+        file_write(path_history, json.dumps({"head": history["head"], "tag": {"2.60.1": []}}))
+
+        release_history_update(path, path_doc)
+
+        assert_not_in("\n", file_read(path_history))
+
+        # The history is written again when the tag moves out of the history of HEAD
+        exec_one("git -C %s checkout -q -b other" % path)
+        _commit(path, "Fix a bug on another branch.")
+        exec_one("git -C %s tag -f release/2.60.1" % path)
+        exec_one("git -C %s checkout -q patch" % path)
+
+        release_history_update(path, path_doc)
+
+        assert_equal(
+            [commit["subject"] for commit in json.loads(file_read(path_history))["tag"]["2.60.1"]], ["Fix a bug on another branch."]
+        )
+
+        exec_one("git -C %s tag -f release/2.60.1 patch" % path)
+        exec_one("git -C %s checkout -q %s" % (path, branch))
 
         # With an integration branch related to HEAD the history ends at the newest commit of HEAD that is also in integration
         exec_one("git -C %s branch integration" % path)
