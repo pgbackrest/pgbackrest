@@ -221,3 +221,71 @@ regExpPrefix(const String *const expression)
 
     FUNCTION_TEST_RETURN(STRING, result);
 }
+
+/**********************************************************************************************************************************/
+FN_EXTERN StringList *
+regExpPrefixList(const String *const expression)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(STRING, expression);
+    FUNCTION_TEST_END();
+
+    StringList *result = NULL;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        // Find the first group. The group is used when it has no nested group, bracket expression or escape so the alternatives
+        // can be split on |.
+        const char *const groupBegin = expression == NULL ? NULL : strchr(strZ(expression), '(');
+        const char *const groupEnd = groupBegin == NULL ? NULL : groupBegin + 1 + strcspn(groupBegin + 1, "()[\\");
+
+        if (groupEnd != NULL && *groupEnd == ')')
+        {
+            const String *const groupBefore = strSubN(expression, 0, (size_t)(groupBegin - strZ(expression)));
+            const String *const groupBeforePrefix = regExpPrefix(groupBefore);
+            const size_t groupBeforePrefixSize = groupBeforePrefix == NULL ? 0 : strSize(groupBeforePrefix);
+
+            // The group must follow the begin anchor and the prefix and must not have a quantifier
+            if (strSize(groupBefore) == groupBeforePrefixSize + 1 && groupEnd[1] != '*' && groupEnd[1] != '+' &&
+                groupEnd[1] != '?' && groupEnd[1] != '{')
+            {
+                const StringList *const alternativeList = strLstNewSplitZ(
+                    strNewZN(groupBegin + 1, (size_t)(groupEnd - groupBegin - 1)), "|");
+                StringList *const prefixList = strLstNew();
+
+                // Get the prefix of the expression with the group replaced by each alternative
+                for (unsigned int alternativeIdx = 0; alternativeIdx < strLstSize(alternativeList); alternativeIdx++)
+                {
+                    const String *const prefix = regExpPrefix(
+                        strNewFmt("%s%s%s", strZ(groupBefore), strZ(strLstGet(alternativeList, alternativeIdx)), groupEnd + 1));
+
+                    if (prefix == NULL)
+                        break;
+
+                    strLstAdd(prefixList, prefix);
+                }
+
+                // The prefixes are usable when all alternatives have a prefix
+                if (strLstSize(prefixList) == strLstSize(alternativeList))
+                    result = prefixList;
+            }
+        }
+
+        // Use the common prefix when there is no prefix for each alternative
+        if (result == NULL)
+        {
+            const String *const prefix = regExpPrefix(expression);
+
+            if (prefix != NULL)
+            {
+                result = strLstNew();
+                strLstAdd(result, prefix);
+            }
+        }
+
+        strLstMove(result, memContextPrior());
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_TEST_RETURN(STRING_LIST, result);
+}

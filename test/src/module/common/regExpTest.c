@@ -61,7 +61,7 @@ testRun(void)
     }
 
     // *****************************************************************************************************************************
-    if (testBegin("regExpPrefix()"))
+    if (testBegin("regExpPrefix() and regExpPrefixList()"))
     {
         TEST_RESULT_STR(regExpPrefix(NULL), NULL, "null expression has no prefix");
         TEST_RESULT_STR(regExpPrefix(strNew()), NULL, "empty expression has no prefix");
@@ -93,6 +93,19 @@ testRun(void)
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC[]|]DEF")), "ABC", "prefix when | in bracket expression");
 
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABCDEF")), "ABCDEF", "prefix is entire expression");
+
+        TEST_RESULT_PTR(regExpPrefixList(NULL), NULL, "null expression has no prefix");
+        TEST_RESULT_PTR(regExpPrefixList(STRDEF("ABC")), NULL, "expression without begin anchor has no prefix");
+        TEST_RESULT_PTR(regExpPrefixList(STRDEF("^(A|.B)")), NULL, "no prefix when an alternative has no prefix");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^ABC")), "ABC\n", "prefix when no group");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^AB(C")), "AB\n", "prefix when group is not closed");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^A.(B|C)")), "A\n", "prefix when group does not follow the prefix");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^AB(C|D)*")), "AB\n", "prefix when group has a quantifier");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^AB(C|D)+")), "AB\n", "prefix when group has a quantifier");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^AB(C|D)?")), "AB\n", "prefix when group has a quantifier");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^AB(C|D){0,1}")), "AB\n", "prefix when group has a quantifier");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^(AB|CD)/")), "AB/\nCD/\n", "prefix for each alternative");
+        TEST_RESULT_STRLST_Z(regExpPrefixList(STRDEF("^AB(C|D)/E.")), "ABC/E\nABD/E\n", "prefix for each alternative");
     }
 
     // *****************************************************************************************************************************
