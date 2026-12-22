@@ -164,22 +164,58 @@ regExpPrefix(const String *const expression)
             }
         }
 
-        // Will there be any characters in the prefix?
-        if (expressionIdx > 1)
-        {
-            // Search the rest of the string for another begin anchor
-            unsigned int anchorIdx = expressionIdx;
+        // The last character is not part of the prefix when it has a quantifier since a quantifier may make it optional
+        const char prefixEndChr = expressionZ[expressionIdx];
+        unsigned int prefixSize = expressionIdx - 1;
 
-            for (; anchorIdx < expressionSize; anchorIdx++)
+        if (prefixSize > 0 && (prefixEndChr == '*' || prefixEndChr == '+' || prefixEndChr == '?' || prefixEndChr == '{'))
+            prefixSize--;
+
+        // Will there be any characters in the prefix?
+        if (prefixSize > 0)
+        {
+            // Search the rest of the string for another begin anchor or an alternation outside of a group
+            unsigned int groupDepth = 0;
+
+            for (; expressionIdx < expressionSize; expressionIdx++)
             {
-                // [^ and \^ are not begin anchors
-                if (expressionZ[anchorIdx] == '^' && expressionZ[anchorIdx - 1] != '[' && expressionZ[anchorIdx - 1] != '\\')
+                const char expressionChr = expressionZ[expressionIdx];
+
+                // Skip escaped character
+                if (expressionChr == '\\')
+                    expressionIdx++;
+                // Skip bracket expression
+                else if (expressionChr == '[')
+                {
+                    expressionIdx++;
+
+                    // ^ and ] are literals at the beginning of a bracket expression
+                    if (expressionZ[expressionIdx] == '^')
+                        expressionIdx++;
+
+                    if (expressionZ[expressionIdx] == ']')
+                        expressionIdx++;
+
+                    while (expressionIdx < expressionSize && expressionZ[expressionIdx] != ']' && expressionZ[expressionIdx] != '[')
+                        expressionIdx++;
+
+                    // A class in a bracket expression may contain ] so the end of the bracket expression is not known
+                    if (expressionZ[expressionIdx] == '[')
+                        break;
+                }
+                // Track group depth
+                else if (expressionChr == '(')
+                    groupDepth++;
+                else if (expressionChr == ')' && groupDepth > 0)
+                    groupDepth--;
+                // An alternative is not required to begin with the prefix
+                else if (expressionChr == '^' || (expressionChr == '|' && groupDepth == 0))
                     break;
             }
 
-            // If no other begin anchor was found then the prefix is usable
-            if (anchorIdx == expressionSize)
-                result = strSubN(expression, 1, expressionIdx - 1);
+            // If neither was found then the prefix is usable
+            if (expressionIdx >= expressionSize)
+                result = strSubN(expression, 1, prefixSize);
         }
     }
 

@@ -69,21 +69,28 @@ testRun(void)
         TEST_RESULT_STR(regExpPrefix(STRDEF("^.")), NULL, "expression with no regular character has no prefix");
 
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC$")), "ABC", "prefix stops at special character");
-        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC*")), "ABC", "prefix stops at special character");
-        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC+")), "ABC", "prefix stops at special character");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC*")), "AB", "prefix stops before character with quantifier");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC+")), "AB", "prefix stops before character with quantifier");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC-")), "ABC", "prefix stops at special character");
-        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC?")), "ABC", "prefix stops at special character");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC?")), "AB", "prefix stops before character with quantifier");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC(")), "ABC", "prefix stops at special character");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC[")), "ABC", "prefix stops at special character");
-        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC{")), "ABC", "prefix stops at special character");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC{")), "AB", "prefix stops before character with quantifier");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC ")), "ABC", "prefix stops at special character");
-        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC|")), "ABC", "prefix stops at special character");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC\\")), "ABC", "prefix stops at special character");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^A*")), NULL, "no prefix when the only character is optional");
 
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC^")), NULL, "no prefix when more than one begin anchor");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC|^DEF")), NULL, "no prefix when more than one begin anchor");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC[^DEF]")), "ABC", "prefix when ^ used for exclusion");
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC\\^DEF]")), "ABC", "prefix when ^ is escaped");
+
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC|DEF")), NULL, "no prefix when alternation");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC(D)|EF")), NULL, "no prefix when alternation after group");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC.)|DEF")), NULL, "no prefix when alternation after unmatched )");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC[[:digit:]]")), NULL, "no prefix when class in bracket expression");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC(D|E)F")), "ABC", "prefix when alternation in group");
+        TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABC[]|]DEF")), "ABC", "prefix when | in bracket expression");
 
         TEST_RESULT_STR_Z(regExpPrefix(STRDEF("^ABCDEF")), "ABCDEF", "prefix is entire expression");
     }
