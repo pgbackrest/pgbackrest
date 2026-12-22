@@ -63,10 +63,19 @@ storageItrPathAdd(StorageIterator *const this, const String *const pathSub)
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
+        const String *path = this->path;
+        const String *expression = this->expression;
+
+        // The expression is relative to the root path so it is not passed to the driver for a subpath
+        if (pathSub != NULL)
+        {
+            path = strNewFmt("%s/%s", strZ(this->path), strZ(pathSub));
+            expression = NULL;
+        }
+
         // Get path content
         StorageList *const list = storageInterfaceListP(
-            this->driver, pathSub == NULL ? this->path : strNewFmt("%s/%s", strZ(this->path), strZ(pathSub)), this->level,
-            .expression = this->expression, .targetTime = this->targetTime);
+            this->driver, path, this->level, .expression = expression, .targetTime = this->targetTime);
 
         // If path exists
         if (list != NULL)
