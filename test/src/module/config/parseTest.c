@@ -2008,8 +2008,8 @@ testRun(void)
                     "config-cmd=-c\n"
                     // Output config-cmd to test warning, io-timeout to test an option not in the config file, and buffer-size and
                     // protocol-timeout to test config file precedence
-                    "config-cmd=printf '[global]\\nconfig-cmd=bogus\\nio-timeout=13\\nbuffer-size=32768\\n"
-                    "[db:backup]\\nprotocol-timeout=99\\n'\n"
+                    "config-cmd=printf '[global]\\nconfig-cmd=bogus\\nio-timeout=14\\nbuffer-size=32768\\n"
+                    "[db]\\nio-timeout=13\\n[db:backup]\\nprotocol-timeout=99\\n'\n"
                     "\n"
                     "[global:backup]\n"
                     "repo1-hardlink=y\n"
@@ -2064,7 +2064,9 @@ testRun(void)
             "P00   WARN: configuration file contains stanza-only option 'pg1-path' in global section 'global:backup'\n"
             "P00   WARN: configuration file contains invalid option 'backup-standb'\n"
             "P00   WARN: configuration file contains stanza-only option 'pg1-path' in global section 'global'\n"
-            "P00   WARN: configuration command output contains invalid option 'config-cmd'");
+            "P00   WARN: configuration command output option 'protocol-timeout' is overridden by the configuration file\n"
+            "P00   WARN: configuration command output contains invalid option 'config-cmd'\n"
+            "P00   WARN: configuration command output option 'buffer-size' is overridden by the configuration file");
 
         TEST_RESULT_PTR(cfgParseIni(), configParseLocal.ini, "parsed ini");
         TEST_RESULT_STRLST_Z(cfgParseStanzaList(), "db\n", "stanza list");
@@ -2132,7 +2134,7 @@ testRun(void)
         TEST_RESULT_STR(cfgOptionIdxStrNull(cfgOptPgHost, 1), NULL, "pg2-host is NULL");
         TEST_RESULT_STR(cfgOptionStrNull(cfgOptPgHost), NULL, "pg2-host is NULL");
         TEST_ERROR(cfgOptionIdxStr(cfgOptPgHost, 1), AssertError, "option 'pg2-host' is null but non-null was requested");
-        TEST_RESULT_UINT(cfgOptionUInt64(cfgOptIoTimeout), 13000, "io-timeout is set by config-cmd");
+        TEST_RESULT_UINT(cfgOptionUInt64(cfgOptIoTimeout), 13000, "io-timeout is set by config-cmd stanza section");
         TEST_RESULT_INT(cfgOptionSource(cfgOptIoTimeout), cfgSourceConfig, "io-timeout is source config");
         TEST_RESULT_UINT(cfgOptionIdxStrId(cfgOptRepoType, 1), STRID6("s3", 0x7d31), "repo2-type is s3");
         TEST_RESULT_UINT(cfgOptionIdxBool(cfgOptRepoSymlink, 1), false, "repo2-symlink is not set");

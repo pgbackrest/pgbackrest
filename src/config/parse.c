@@ -351,6 +351,7 @@ Struct to hold options parsed from the command line
 typedef struct ParseOptionValue
 {
     bool found : 1;                                                 // Was the option found?
+    bool file : 1;                                                  // Was the option found in the config file?
     bool negate : 1;                                                // Was the option negated on the command line?
     bool reset : 1;                                                 // Was the option reset on the command line?
     unsigned int source : 2;                                        // Where was the option found?
@@ -1889,9 +1890,16 @@ cfgParseOptionIni(
             ParseOptionValue *const optionValue = parseOptionIdxValue(parseOptionList, option.id, option.keyIdx);
 
             if (optionValue->found)
+            {
+                // Warn if config-cmd output option was found in the config file
+                if (cmd && optionValue->file)
+                    LOG_WARN_FMT("%s option '%s' is overridden by the configuration file", source, strZ(key));
+
                 continue;
+            }
 
             optionValue->found = true;
+            optionValue->file = !cmd;
             optionValue->source = cfgSourceConfig;
 
             // Process list
