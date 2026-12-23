@@ -1152,6 +1152,7 @@ storageAzureNew(
                 break;
 
             case storageAzureKeyTypeWebId:
+            {
                 ASSERT(tenantId != NULL);
                 ASSERT(clientId != NULL);
                 ASSERT(authorityHost != NULL);
@@ -1172,6 +1173,7 @@ storageAzureNew(
                         verifyPeer, .caFile = caFile, .caPath = caPath),
                     timeout);
                 break;
+            }
 
             // Store shared key
             case storageAzureKeyTypeShared:
