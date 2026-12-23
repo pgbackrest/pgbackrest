@@ -18,6 +18,7 @@ typedef struct Exec Exec;
 #include "common/io/write.h"
 #include "common/time.h"
 #include "common/type/object.h"
+#include "common/type/param.h"
 
 /***********************************************************************************************************************************
 Constructors
@@ -73,7 +74,16 @@ Helper Functions
 ***********************************************************************************************************************************/
 // Execute a command with an explicit parameter list and return stdout output. The first item in the list is the command and the
 // remaining items are parameters.
-FN_EXTERN String *execOne(const StringList *list);
+typedef struct ExecOneParam
+{
+    VAR_PARAM_HEADER;
+    bool secure;                                                    // Show stderr instead of stdout on error?
+} ExecOneParam;
+
+#define execOneP(list, ...)                                                                                                        \
+    execOne(list, (ExecOneParam){VAR_PARAM_INIT, __VA_ARGS__})
+
+FN_EXTERN String *execOne(const StringList *list, ExecOneParam param);
 
 /***********************************************************************************************************************************
 Destructor

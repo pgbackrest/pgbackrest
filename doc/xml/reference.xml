@@ -275,6 +275,22 @@
                         <example>1</example>
                     </config-key>
 
+                    <config-key id="config-cmd" name="Configuration Command">
+                        <summary>Command to output configuration options.</summary>
+
+                        <text>
+                            <p>Command (and optional arguments) to execute for retrieving configuration options, e.g. from a secret manager. The first list entry is the command and the remaining entries are passed as parameters.</p>
+
+                            <p>The command must output options to <id>stdout</id> in the same format as the configuration file, including sections. Options set on the command-line, in the environment, or in the configuration file override options output by the command. If the command exits with a non-zero status then <backrest/> will error.</p>
+
+                            <p>The command is executed by each <backrest/> process, including the processes started by <br-option>process-max</br-option> and each <cmd>archive-push</cmd> and <cmd>archive-get</cmd>. The option is not passed to remote hosts. Secure options, e.g. <br-option>repo1-s3-key-secret</br-option>, are also not passed to remote hosts so the option must be configured on each host where secure options are required.</p>
+                        </text>
+
+                        <example>/usr/local/bin/get-config</example>
+                        <example>--stanza</example>
+                        <example>main</example>
+                    </config-key>
+
                     <config-key id="db-timeout" name="Database Timeout">
                         <summary>Database query timeout.</summary>
 
@@ -2244,7 +2260,7 @@
 
             <p>Any option may be set in an environment variable using the <id>PGBACKREST_</id> prefix and the option name in all caps replacing <id>-</id> with <id>_</id>, e.g. <br-option>pg1-path</br-option> becomes <id>PGBACKREST_PG1_PATH</id> and <br-option>stanza</br-option> becomes <id>PGBACKREST_STANZA</id>. Boolean options are represented as they would be in a configuration file, e.g. <id>PGBACKREST_COMPRESS="n"</id>, and <id>reset-*</id> variants are not allowed. Options that can be specified multiple times on the command-line or in a config file can be represented by separating the values with colons, e.g. <id>PGBACKREST_DB_INCLUDE="db1:db2"</id>.</p>
 
-            <p>Command-line options override environment options which override config file options.</p>
+            <p>Command-line options override environment options which override config file options which override <br-option>config-cmd</br-option> options.</p>
 
             <p>See <link page="configuration" section="/introduction">Configuration Introduction</link> for information on option types.</p>
         </text>

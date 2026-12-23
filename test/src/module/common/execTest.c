@@ -112,7 +112,7 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("exec one with output");
 
-        TEST_RESULT_STR_Z(execOne(strLstNewSplitZ(STRDEF("echo output"), " ")), "output", "exec echo");
+        TEST_RESULT_STR_Z(execOneP(strLstNewSplitZ(STRDEF("echo output"), " ")), "output", "exec echo");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("exec one exits with error");
@@ -122,7 +122,17 @@ testRun(void)
         strLstAddZ(command, "-c");
         strLstAddZ(command, "echo error; exit 1");
 
-        TEST_ERROR(execOne(command), UnknownError, "sh terminated unexpectedly [1]: error");
+        TEST_ERROR(execOneP(command), UnknownError, "sh terminated unexpectedly [1]: error");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("exec one secure exits with error");
+
+        command = strLstNew();
+        strLstAddZ(command, "sh");
+        strLstAddZ(command, "-c");
+        strLstAddZ(command, "echo secret; echo error >&2; exit 1");
+
+        TEST_ERROR(execOneP(command, .secure = true), UnknownError, "sh terminated unexpectedly [1]: error");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("exec one exits from signal");
@@ -132,7 +142,7 @@ testRun(void)
         strLstAddZ(command, "-c");
         strLstAddZ(command, "kill -9 $$");
 
-        TEST_ERROR(execOne(command), ExecuteError, "sh terminated unexpectedly on signal 9");
+        TEST_ERROR(execOneP(command), ExecuteError, "sh terminated unexpectedly on signal 9");
     }
 
     // *****************************************************************************************************************************

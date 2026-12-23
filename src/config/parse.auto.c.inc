@@ -1852,6 +1852,21 @@ static const ParseRuleOption parseRuleOption[CFG_OPTION_TOTAL] =
         ),                                                                                                             // opt/config
     ),                                                                                                                 // opt/config
     // -----------------------------------------------------------------------------------------------------------------------------
+    PARSE_RULE_OPTION                                                                                              // opt/config-cmd
+    (                                                                                                              // opt/config-cmd
+        PARSE_RULE_OPTION_NAME("config-cmd"),                                                                      // opt/config-cmd
+        PARSE_RULE_OPTION_TYPE(List),                                                                              // opt/config-cmd
+        PARSE_RULE_OPTION_RESET(true),                                                                             // opt/config-cmd
+        PARSE_RULE_OPTION_REQUIRED(false),                                                                         // opt/config-cmd
+        PARSE_RULE_OPTION_SECTION(Global),                                                                         // opt/config-cmd
+        PARSE_RULE_OPTION_MULTI(true),                                                                             // opt/config-cmd
+                                                                                                                   // opt/config-cmd
+        PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_ALL(Main),                                                       // opt/config-cmd
+        PARSE_RULE_OPTION_COMMAND_ROLE_ASYNC_VALID_ALL(Async),                                                     // opt/config-cmd
+        PARSE_RULE_OPTION_COMMAND_ROLE_LOCAL_VALID_ALL(Local),                                                     // opt/config-cmd
+        PARSE_RULE_OPTION_COMMAND_ROLE_REMOTE_VALID_ALL(Remote),                                                   // opt/config-cmd
+    ),                                                                                                             // opt/config-cmd
+    // -----------------------------------------------------------------------------------------------------------------------------
     PARSE_RULE_OPTION                                                                                     // opt/config-include-path
     (                                                                                                     // opt/config-include-path
         PARSE_RULE_OPTION_NAME("config-include-path"),                                                    // opt/config-include-path
@@ -7889,6 +7904,7 @@ static const uint8_t optionResolveOrder[] =
     cfgOptCompressLevelNetwork,                                                                                 // opt-resolve-order
     cfgOptCompressType,                                                                                         // opt-resolve-order
     cfgOptConfig,                                                                                               // opt-resolve-order
+    cfgOptConfigCmd,                                                                                            // opt-resolve-order
     cfgOptConfigIncludePath,                                                                                    // opt-resolve-order
     cfgOptConfigPath,                                                                                           // opt-resolve-order
     cfgOptDbExclude,                                                                                            // opt-resolve-order

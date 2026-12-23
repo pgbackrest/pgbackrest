@@ -407,6 +407,7 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptConfig, TEST_PATH "/pgbackrest.conf");
         hrnCfgArgRawZ(argList, cfgOptConfigIncludePath, TEST_PATH);
         hrnCfgArgRawZ(argList, cfgOptConfigPath, TEST_PATH);
+        hrnCfgArgRawZ(argList, cfgOptConfigCmd, "true");
         HRN_CFG_LOAD(cfgCmdArchiveGet, argList, .noStd = true);
 
         TEST_RESULT_STRLST_Z(

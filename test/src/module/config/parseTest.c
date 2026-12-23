@@ -1559,6 +1559,45 @@ testRun(void)
             "section 'global', key 'delta' must have a value");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("config-cmd reset and errors");
+
+        argList = strLstNew();
+        strLstAddZ(argList, TEST_BACKREST_EXE);
+        hrnCfgArgRawZ(argList, cfgOptStanza, "db");
+        hrnCfgArgRawZ(argList, cfgOptPgPath, "/path/to/db");
+        hrnCfgArgRawNegate(argList, cfgOptConfig);
+        hrnCfgArgRawReset(argList, cfgOptConfigCmd);
+        strLstAddZ(argList, TEST_COMMAND_BACKUP);
+
+        TEST_RESULT_VOID(cfgParseP(storageTest, strLstSize(argList), strLstPtr(argList), .noResetLogLevel = true), "reset");
+        TEST_RESULT_BOOL(cfgOptionTest(cfgOptConfigCmd), false, "config-cmd is not set");
+
+        argList = strLstNew();
+        strLstAddZ(argList, TEST_BACKREST_EXE);
+        hrnCfgArgRawZ(argList, cfgOptStanza, "db");
+        hrnCfgArgRawNegate(argList, cfgOptConfig);
+        hrnCfgArgRawZ(argList, cfgOptConfigCmd, "sh");
+        hrnCfgArgRawZ(argList, cfgOptConfigCmd, "-c");
+        hrnCfgArgRawZ(argList, cfgOptConfigCmd, "echo secret; echo error >&2; exit 1");
+        strLstAddZ(argList, TEST_COMMAND_BACKUP);
+
+        TEST_ERROR(
+            cfgParseP(storageTest, strLstSize(argList), strLstPtr(argList), .noResetLogLevel = true), UnknownError,
+            "sh terminated unexpectedly [1]: error");
+
+        argList = strLstNew();
+        strLstAddZ(argList, TEST_BACKREST_EXE);
+        hrnCfgArgRawZ(argList, cfgOptStanza, "db");
+        hrnCfgArgRawNegate(argList, cfgOptConfig);
+        hrnCfgArgRawZ(argList, cfgOptConfigCmd, "echo");
+        hrnCfgArgRawZ(argList, cfgOptConfigCmd, "secret");
+        strLstAddZ(argList, TEST_COMMAND_BACKUP);
+
+        TEST_ERROR(
+            cfgParseP(storageTest, strLstSize(argList), strLstPtr(argList), .noResetLogLevel = true), FormatError,
+            "unable to parse configuration command output");
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("config file - duplicate deprecated/new option");
 
         argList = strLstNew();
@@ -1965,6 +2004,10 @@ testRun(void)
                     "spool-path=/path/to/spool\n"
                     "lock-path=/\n"
                     "pg1-path=/not/path/to/db\n"
+                    "config-cmd=sh\n"
+                    "config-cmd=-c\n"
+                    // Output config-cmd to test warning, buffer-size to test config file precedence, and io-timeout
+                    "config-cmd=printf '[global]\\nconfig-cmd=bogus\\nbuffer-size=32768\\nio-timeout=13\\n'\n"
                     "\n"
                     "[global:backup]\n"
                     "repo1-hardlink=y\n"
@@ -2018,7 +2061,8 @@ testRun(void)
             "P00   WARN: configuration file contains command-line only option 'online'\n"
             "P00   WARN: configuration file contains stanza-only option 'pg1-path' in global section 'global:backup'\n"
             "P00   WARN: configuration file contains invalid option 'backup-standb'\n"
-            "P00   WARN: configuration file contains stanza-only option 'pg1-path' in global section 'global'");
+            "P00   WARN: configuration file contains stanza-only option 'pg1-path' in global section 'global'\n"
+            "P00   WARN: configuration command output contains invalid option 'config-cmd'");
 
         TEST_RESULT_PTR(cfgParseIni(), configParseLocal.ini, "parsed ini");
         TEST_RESULT_STRLST_Z(cfgParseStanzaList(), "db\n", "stanza list");
@@ -2084,7 +2128,8 @@ testRun(void)
         TEST_RESULT_STR(cfgOptionIdxStrNull(cfgOptPgHost, 1), NULL, "pg2-host is NULL");
         TEST_RESULT_STR(cfgOptionStrNull(cfgOptPgHost), NULL, "pg2-host is NULL");
         TEST_ERROR(cfgOptionIdxStr(cfgOptPgHost, 1), AssertError, "option 'pg2-host' is null but non-null was requested");
-        TEST_RESULT_UINT(cfgOptionUInt64(cfgOptIoTimeout), 60000, "io-timeout is set");
+        TEST_RESULT_UINT(cfgOptionUInt64(cfgOptIoTimeout), 13000, "io-timeout is set");
+        TEST_RESULT_INT(cfgOptionSource(cfgOptIoTimeout), cfgSourceConfig, "io-timeout is source config");
         TEST_RESULT_UINT(cfgOptionIdxStrId(cfgOptRepoType, 1), STRID6("s3", 0x7d31), "repo2-type is s3");
         TEST_RESULT_UINT(cfgOptionIdxBool(cfgOptRepoSymlink, 1), false, "repo2-symlink is not set");
         TEST_RESULT_UINT(cfgOptionIdxSource(cfgOptRepoSymlink, 1), cfgSourceDefault, "repo2-symlink is default");
