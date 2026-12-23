@@ -2366,7 +2366,7 @@ cfgParse(const Storage *const storage, const unsigned int argListSize, const cha
             const String *const output = execOneP(parseOptionList[cfgOptConfigCmd].indexList[0].valueList, .secure = true);
             const Ini *ini;
 
-            // Error without the ini message since it may contain output
+            // Error without the ini message since it may contain secure options
             TRY_BEGIN()
             {
                 ini = iniNewP(ioBufferReadNew(BUFSTR(output)), .store = true);
