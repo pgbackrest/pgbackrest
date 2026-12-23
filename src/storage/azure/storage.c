@@ -76,8 +76,6 @@ STRING_STATIC(AZURE_CREDENTIAL_HOST_STR,                            "169.254.169
 #define AZURE_CREDENTIAL_PATH                                       "/metadata/identity/oauth2/token"
 #define AZURE_CREDENTIAL_API_VERSION                                "2018-02-01"
 
-#define AZURE_FEDERATED_CREDENTIAL_PORT                             443
-
 VARIANT_STRDEF_STATIC(AZURE_JSON_TAG_ACCESS_TOKEN_VAR,              "access_token");
 VARIANT_STRDEF_STATIC(AZURE_JSON_TAG_EXPIRES_IN_VAR,                "expires_in");
 
@@ -1158,7 +1156,7 @@ storageAzureNew(
                 ASSERT(authorityHost != NULL);
                 ASSERT(federatedTokenFile != NULL);
 
-                const HttpUrl *const hostUrl = httpUrlNewParseP(authorityHost);
+                const HttpUrl *const hostUrl = httpUrlNewParseP(authorityHost, .type = httpProtocolTypeHttps);
 
                 this->tenantId = strDup(tenantId);
                 this->clientId = strDup(clientId);
@@ -1168,8 +1166,7 @@ storageAzureNew(
                 this->accessToken = strNew();
                 this->credHttpClient = httpClientNew(
                     tlsClientNewP(
-                        sckClientNew(this->credHost, AZURE_FEDERATED_CREDENTIAL_PORT, timeout, timeout),
-                        this->credHost, timeout, timeout,
+                        sckClientNew(this->credHost, httpUrlPort(hostUrl), timeout, timeout), this->credHost, timeout, timeout,
                         verifyPeer, .caFile = caFile, .caPath = caPath),
                     timeout);
                 break;
