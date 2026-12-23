@@ -1125,6 +1125,9 @@ testRun(void)
         TEST_ERROR(
             backupBlockIncrMapChecksumSize(cfgOptRepoBlockChecksumSizeMap, 0, VARSTRDEF("5")), OptionInvalidValueError,
             "'5' is not valid for 'repo2-block-checksum-size-map' option");
+        TEST_ERROR(
+            backupBlockIncrMapChecksumSize(cfgOptRepoBlockChecksumSizeMap, 0, VARSTRDEF("17")), OptionInvalidValueError,
+            "'17' is not valid for 'repo2-block-checksum-size-map' option");
 
         // A key of the checksum size map is reported against the checksum size map rather than the size map
         hrnCfgArgKeyRawBool(argList, cfgOptRepoBundle, 2, true);
