@@ -1178,7 +1178,7 @@ storageAzureNew(
                 this->credHttpClient = httpClientNew(
                     tlsClientNewP(
                         sckClientNew(this->credHost, httpUrlPort(hostUrl), timeout, timeout), this->credHost, timeout, timeout,
-                        verifyPeer, .caFile = caFile, .caPath = caPath),
+                        true, .caFile = caFile, .caPath = caPath),
                     timeout);
                 break;
             }
