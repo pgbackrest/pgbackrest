@@ -1508,10 +1508,6 @@ testRun(void)
                 driver->credHttpClient = httpClientNew(sckClientNew(hrnServerHost(), testPortAuth, 1000, 1000), 1000);
                 driver->credHost = hrnServerHost();
 
-                // Clear any tokens from managed identity tests.
-                driver->accessToken = strNew();
-                driver->accessTokenExpirationTime = 0;
-
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("web-id token fetch error");
 
@@ -1523,7 +1519,13 @@ testRun(void)
                     "user-agent:" PROJECT_NAME "/" PROJECT_VERSION "\r\n"
                     "content-length:213\r\n"
                     "content-type:application/x-www-form-urlencoded\r\n"
-                    "host:%s\r\n",
+                    "host:%s\r\n"
+                    "\r\n"
+                    "client_assertion=" TEST_SERVICE_TOKEN
+                    "&client_assertion_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Aclient-assertion-type%%3Ajwt-bearer"
+                    "&client_id=" TEST_SERVICE_CLIENT_ID
+                    "&grant_type=client_credentials"
+                    "&scope=https%%3A%%2F%%2Fstorage.azure.com%%2F.default",
                     TEST_SERVICE_TENANT_ID, strZ(hrnServerHost()));
 
                 // Mock error response from metadata endpoint
@@ -1545,7 +1547,6 @@ testRun(void)
                     "content-length: 0",
                     TEST_SERVICE_TENANT_ID, strZ(hrnServerHost()));
 
-                // //
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("info for missing file");
 
@@ -1556,7 +1557,7 @@ testRun(void)
                 // Allow a successful token fetch
                 hrnServerScriptAccept(auth);
                 hrnServerScriptExpect(auth, credRequest);
-                testResponseP(auth, .content = "{\"access_token\":\"" TEST_ACCESS_TOKEN "\",\"expires_in\":\"3600\"}");
+                testResponseP(auth, .content = "{\"access_token\":\"" TEST_ACCESS_TOKEN "\",\"expires_in\":3600}");
 
                 // Info for missing file
                 hrnServerScriptAccept(service);
