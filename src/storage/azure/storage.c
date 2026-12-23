@@ -110,16 +110,16 @@ struct StorageAzure
 
     uint64_t fileId;                                                // Id to used to make file block identifiers unique
 
-    // Used by methods that require fetching an access token for auth (managed & federated identities)
+    // For Azure managed identities and web identity authentication
     HttpClient *credHttpClient;                                     // HTTP client to service credential requests
     const String *credHost;                                         // Credentials host
     String *accessToken;                                            // Access token
     time_t accessTokenExpirationTime;                               // Time the access token expires
 
-    // For federated identity authentication
-    const String *tenantId;                                         // Tenant Id
-    const String *clientId;                                         // Client Id
-    const String *federatedTokenFile;                               // Location of the jwt used for exchange
+    // For web identity authentication
+    const String *tenantId;                                         // Tenant id
+    const String *clientId;                                         // Client id
+    const String *federatedTokenFile;                               // File containing the federated token
 };
 
 /***********************************************************************************************************************************
@@ -1081,10 +1081,11 @@ FN_EXTERN Storage *
 storageAzureNew(
     const String *const path, const bool write, const time_t targetTime, StoragePathExpressionCallback pathExpressionFunction,
     const String *const container, const String *const account, const StorageAzureKeyType keyType, const String *const key,
-    const String *const tenantId, const String *const clientId, const String *authorityHost, const String *const federatedTokenFile,
-    const size_t blockSize, const KeyValue *const tag, const String *const endpoint, const StorageAzureUriStyle uriStyle,
-    const unsigned int port, const TimeMSec timeout, const HttpProtocolType protocolType, const bool verifyPeer,
-    const String *const caFile, const String *const caPath, const unsigned int prefetch, const uint64_t readOver)
+    const String *const tenantId, const String *const clientId, const String *const authorityHost,
+    const String *const federatedTokenFile, const size_t blockSize, const KeyValue *const tag, const String *const endpoint,
+    const StorageAzureUriStyle uriStyle, const unsigned int port, const TimeMSec timeout, const HttpProtocolType protocolType,
+    const bool verifyPeer, const String *const caFile, const String *const caPath, const unsigned int prefetch,
+    const uint64_t readOver)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
         FUNCTION_LOG_PARAM(STRING, path);
@@ -1095,6 +1096,10 @@ storageAzureNew(
         FUNCTION_TEST_PARAM(STRING, account);
         FUNCTION_LOG_PARAM(STRING_ID, keyType);
         FUNCTION_TEST_PARAM(STRING, key);
+        FUNCTION_LOG_PARAM(STRING, tenantId);
+        FUNCTION_LOG_PARAM(STRING, clientId);
+        FUNCTION_LOG_PARAM(STRING, authorityHost);
+        FUNCTION_LOG_PARAM(STRING, federatedTokenFile);
         FUNCTION_LOG_PARAM(SIZE, blockSize);
         FUNCTION_LOG_PARAM(KEY_VALUE, tag);
         FUNCTION_LOG_PARAM(STRING, endpoint);

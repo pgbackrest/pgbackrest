@@ -79,25 +79,28 @@ storageAzureHelper(const unsigned int repoIdx, const bool write, StoragePathExpr
         const String *authorityHost = NULL;
         const String *federatedTokenFile = NULL;
 
+        // If web identity authentication then load the tenant, client, authority host, and token filename from environment
+        // variables documented here:
+        // https://azure.github.io/azure-workload-identity/docs/installation/mutating-admission-webhook.html
         if (keyType == storageAzureKeyTypeWebId)
         {
-            #define AZURE_TENANT_ID               "AZURE_TENANT_ID"
-            #define AZURE_CLIENT_ID               "AZURE_CLIENT_ID"
-            #define AZURE_AUTHORITY_HOST          "AZURE_AUTHORITY_HOST"
-            #define AZURE_FEDERATED_TOKEN_FILE    "AZURE_FEDERATED_TOKEN_FILE"
+            #define AZURE_ENV_TENANT_ID                             "AZURE_TENANT_ID"
+            #define AZURE_ENV_CLIENT_ID                             "AZURE_CLIENT_ID"
+            #define AZURE_ENV_AUTHORITY_HOST                        "AZURE_AUTHORITY_HOST"
+            #define AZURE_ENV_FEDERATED_TOKEN_FILE                  "AZURE_FEDERATED_TOKEN_FILE"
 
-            const char *const tenantIdZ = getenv(AZURE_TENANT_ID);
-            const char *const clientIdZ = getenv(AZURE_CLIENT_ID);
-            const char *const authorityHostZ = getenv(AZURE_AUTHORITY_HOST);
-            const char *const federatedTokenFileZ = getenv(AZURE_FEDERATED_TOKEN_FILE);
+            const char *const tenantIdZ = getenv(AZURE_ENV_TENANT_ID);
+            const char *const clientIdZ = getenv(AZURE_ENV_CLIENT_ID);
+            const char *const authorityHostZ = getenv(AZURE_ENV_AUTHORITY_HOST);
+            const char *const federatedTokenFileZ = getenv(AZURE_ENV_FEDERATED_TOKEN_FILE);
 
             if (tenantIdZ == NULL || clientIdZ == NULL || authorityHostZ == NULL || federatedTokenFileZ == NULL)
             {
                 THROW_FMT(
                     OptionInvalidError,
-                    "option '%s' is '" CFGOPTVAL_REPO_AZURE_KEY_TYPE_WEB_ID_Z "' but some of '"
-                    AZURE_TENANT_ID "', '" AZURE_CLIENT_ID "', '" AZURE_AUTHORITY_HOST "' and '"
-                    AZURE_FEDERATED_TOKEN_FILE "' are not set",
+                    "option '%s' is '" CFGOPTVAL_REPO_AZURE_KEY_TYPE_WEB_ID_Z "' but some of '" AZURE_ENV_TENANT_ID "',"
+                    " '" AZURE_ENV_CLIENT_ID "', '" AZURE_ENV_AUTHORITY_HOST "' and '" AZURE_ENV_FEDERATED_TOKEN_FILE "' are not"
+                    " set",
                     cfgOptionIdxName(cfgOptRepoAzureKeyType, repoIdx));
             }
 

@@ -463,9 +463,8 @@ testRun(void)
             (StorageAzure *)storageDriver(
                 storageAzureNew(
                     STRDEF("/repo"), false, 0, NULL, TEST_CONTAINER_STR, TEST_ACCOUNT_STR, storageAzureKeyTypeSas, TEST_KEY_SAS_STR,
-                    NULL, NULL, NULL, NULL,
-                    16, NULL, STRDEF("blob.core.usgovcloudapi.net"), storageAzureUriStyleHost, 443, 1000, httpProtocolTypeHttps,
-                    true, NULL, NULL, 1, 0)),
+                    NULL, NULL, NULL, NULL, 16, NULL, STRDEF("blob.core.usgovcloudapi.net"), storageAzureUriStyleHost, 443, 1000,
+                    httpProtocolTypeHttps, true, NULL, NULL, 1, 0)),
             "new azure storage - sas key");
 
         query = httpQueryAdd(httpQueryNewP(), STRDEF("a"), STRDEF("b"));
@@ -1470,41 +1469,41 @@ testRun(void)
                 HRN_CFG_LOAD(cfgCmdArchivePush, argList);
                 hrnCfgEnvRemoveRaw(cfgOptRepoAzureKeyType);
 
-                // Initialization should fail until all env variables are set.
+                // Error until all environment variables are set
                 TEST_ERROR(
                     storageRepoGet(0, true), OptionInvalidError,
-                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', " \
-                    "'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
+                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID',"
+                    " 'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
 
                 setenv("AZURE_TENANT_ID", TEST_SERVICE_TENANT_ID, true);
                 TEST_ERROR(
                     storageRepoGet(0, true), OptionInvalidError,
-                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', " \
-                    "'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
+                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID',"
+                    " 'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
 
                 setenv("AZURE_CLIENT_ID", TEST_SERVICE_CLIENT_ID, true);
                 TEST_ERROR(
                     storageRepoGet(0, true), OptionInvalidError,
-                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', " \
-                    "'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
+                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID',"
+                    " 'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
 
                 setenv("AZURE_AUTHORITY_HOST", TEST_SERVICE_AUTHORITY_HOST, true);
                 TEST_ERROR(
                     storageRepoGet(0, true), OptionInvalidError,
-                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', " \
-                    "'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
+                    "option 'repo1-azure-key-type' is 'web-id' but some of 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID',"
+                    " 'AZURE_AUTHORITY_HOST' and 'AZURE_FEDERATED_TOKEN_FILE' are not set");
 
                 setenv("AZURE_FEDERATED_TOKEN_FILE", TEST_SERVICE_TOKEN_FILE, true);
 
                 storage = storageRepoGet(0, true);
                 driver = (StorageAzure *)storageDriver(storage);
 
-                TEST_RESULT_STR_Z(driver->tenantId, TEST_SERVICE_TENANT_ID, "check tenant_id");
-                TEST_RESULT_STR_Z(driver->clientId, TEST_SERVICE_CLIENT_ID, "check client_id");
+                TEST_RESULT_STR_Z(driver->tenantId, TEST_SERVICE_TENANT_ID, "check tenant id");
+                TEST_RESULT_STR_Z(driver->clientId, TEST_SERVICE_CLIENT_ID, "check client id");
                 TEST_RESULT_STR_Z(driver->federatedTokenFile, TEST_SERVICE_TOKEN_FILE, "check token file");
-                TEST_RESULT_STR_Z(driver->credHost, "login.microsoftonline.com", "check cred_host");
+                TEST_RESULT_STR_Z(driver->credHost, "login.microsoftonline.com", "check credential host");
 
-                // Override cred http client to point to our test server
+                // Replace the credential http client with a client for the test server
                 driver->credHttpClient = httpClientNew(sckClientNew(hrnServerHost(), testPortAuth, 1000, 1000), 1000);
                 driver->credHost = hrnServerHost();
 
@@ -1528,9 +1527,7 @@ testRun(void)
                     "&scope=https%%3A%%2F%%2Fstorage.azure.com%%2F.default",
                     TEST_SERVICE_TENANT_ID, strZ(hrnServerHost()));
 
-                // Mock error response from metadata endpoint
                 hrnServerScriptExpect(auth, credRequest);
-
                 testResponseP(auth, .code = 403, .content = "");
                 hrnServerScriptClose(auth);
 
@@ -1554,7 +1551,6 @@ testRun(void)
                 TEST_RESULT_STR_Z(driver->accessToken, "", "check access token value not set");
                 TEST_RESULT_INT(driver->accessTokenExpirationTime, 0, "check expiration time not set");
 
-                // Allow a successful token fetch
                 hrnServerScriptAccept(auth);
                 hrnServerScriptExpect(auth, credRequest);
                 testResponseP(auth, .content = "{\"access_token\":\"" TEST_ACCESS_TOKEN "\",\"expires_in\":3600}");
