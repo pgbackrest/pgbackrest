@@ -123,6 +123,91 @@ struct StorageAzure
 };
 
 /***********************************************************************************************************************************
+Create access token request for Azure managed identities
+***********************************************************************************************************************************/
+static HttpRequest *
+storageAzureAuthAuto(StorageAzure *const this)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(STORAGE_AZURE, this);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
+
+    HttpRequest *result;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        HttpHeader *const header = httpHeaderNew(NULL);
+        httpHeaderAdd(header, STRDEF("Metadata"), TRUE_STR);
+        httpHeaderAdd(header, HTTP_HEADER_HOST_STR, this->credHost);
+        httpHeaderAdd(header, HTTP_HEADER_CONTENT_LENGTH_STR, ZERO_STR);
+
+        HttpQuery *const query = httpQueryNewP();
+        httpQueryAdd(query, AZURE_QUERY_API_VERSION, STRDEF(AZURE_CREDENTIAL_API_VERSION));
+        httpQueryAdd(query, AZURE_QUERY_RESOURCE, strNewFmt("https://%s", strZ(this->host)));
+
+        result = httpRequestMove(
+            httpRequestNewP(
+                this->credHttpClient, HTTP_VERB_GET_STR, STRDEF(AZURE_CREDENTIAL_PATH), .header = header, .query = query),
+            memContextPrior());
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN(HTTP_REQUEST, result);
+}
+
+/***********************************************************************************************************************************
+Create access token request for workload identity federation
+
+Documentation is found at: https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation and
+https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow (federated credential).
+***********************************************************************************************************************************/
+static HttpRequest *
+storageAzureAuthWebId(StorageAzure *const this)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(STORAGE_AZURE, this);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
+
+    HttpRequest *result;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        // Load the federated token from the file
+        const String *const federatedToken = strNewBuf(
+            storageGetP(storageNewReadP(storagePosixNewP(FSLASH_STR), this->federatedTokenFile)));
+
+        // Build form content
+        HttpQuery *const contentQuery = httpQueryNewP();
+        httpQueryAdd(contentQuery, STRDEF("scope"), STRDEF("https://storage.azure.com/.default"));
+        httpQueryAdd(contentQuery, STRDEF("client_id"), this->clientId);
+        httpQueryAdd(contentQuery, STRDEF("client_assertion"), federatedToken);
+        httpQueryAdd(
+            contentQuery, STRDEF("client_assertion_type"), STRDEF("urn:ietf:params:oauth:client-assertion-type:jwt-bearer"));
+        httpQueryAdd(contentQuery, STRDEF("grant_type"), STRDEF("client_credentials"));
+
+        const String *const content = httpQueryRenderP(contentQuery);
+
+        HttpHeader *const header = httpHeaderNew(NULL);
+        httpHeaderAdd(header, HTTP_HEADER_HOST_STR, this->credHost);
+        httpHeaderAdd(header, HTTP_HEADER_CONTENT_TYPE_STR, HTTP_HEADER_CONTENT_TYPE_APP_FORM_URL_STR);
+        httpHeaderAdd(header, HTTP_HEADER_CONTENT_LENGTH_STR, strNewFmt("%zu", strSize(content)));
+
+        result = httpRequestMove(
+            httpRequestNewP(
+                this->credHttpClient, HTTP_VERB_POST_STR, strNewFmt("/%s/oauth2/v2.0/token", strZ(this->tenantId)),
+                .header = header, .content = BUFSTR(content)),
+            memContextPrior());
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN(HTTP_REQUEST, result);
+}
+
+/***********************************************************************************************************************************
 Generate authorization header and add it to the supplied header list
 
 Based on the documentation at https://docs.microsoft.com/en-us/rest/api/storageservices/authorize-with-shared-key
@@ -233,94 +318,15 @@ storageAzureAuth(
                     "SharedKey %s:%s", strZ(this->account),
                     strZ(strNewEncode(encodingBase64, cryptoHmacOne(hashTypeSha256, this->sharedKey, BUFSTR(stringToSign))))));
         }
-        // Auto authentication
-        else if (this->keyType == storageAzureKeyTypeAuto)
+        // Auto and web identity authentication
+        else if (this->keyType == storageAzureKeyTypeAuto || this->keyType == storageAzureKeyTypeWebId)
         {
             const time_t timeBegin = time(NULL);
 
             if (timeBegin >= this->accessTokenExpirationTime)
             {
-                // Retrieve the access token via the Managed Identities endpoint
-                HttpHeader *const authHeader = httpHeaderNew(NULL);
-                httpHeaderAdd(authHeader, STRDEF("Metadata"), TRUE_STR);
-                httpHeaderAdd(authHeader, HTTP_HEADER_HOST_STR, this->credHost);
-                httpHeaderAdd(authHeader, HTTP_HEADER_CONTENT_LENGTH_STR, ZERO_STR);
-
-                HttpQuery *const authQuery = httpQueryNewP();
-                httpQueryAdd(authQuery, AZURE_QUERY_API_VERSION, STRDEF(AZURE_CREDENTIAL_API_VERSION));
-                httpQueryAdd(authQuery, AZURE_QUERY_RESOURCE, strNewFmt("https://%s", strZ(this->host)));
-
-                HttpRequest *const request = httpRequestNewP(
-                    this->credHttpClient, HTTP_VERB_GET_STR, STRDEF(AZURE_CREDENTIAL_PATH), .header = authHeader,
-                    .query = authQuery);
-                HttpResponse *const response = httpRequestResponse(request, true);
-
-                // Set the access_token on success and store an expiration time when we should re-fetch it
-                if (httpResponseCodeOk(response))
-                {
-                    // Get credentials and expiration from the JSON response
-                    const KeyValue *const credential = varKv(jsonToVar(strNewBuf(httpResponseContent(response))));
-                    const String *const accessToken = varStr(kvGet(credential, AZURE_JSON_TAG_ACCESS_TOKEN_VAR));
-                    CHECK(FormatError, accessToken != NULL, "access token missing");
-
-                    const Variant *const expiresInStr = kvGet(credential, AZURE_JSON_TAG_EXPIRES_IN_VAR);
-                    CHECK(FormatError, expiresInStr != NULL, "expiry missing");
-
-                    MEM_CONTEXT_OBJ_BEGIN(this)
-                    {
-                        strCat(strTrunc(this->accessToken), accessToken);
-
-                        // Subtract http client timeout * 2 so the token does not expire in the middle of http retries
-                        const time_t clientTimeoutPeriod = ((time_t)(httpClientTimeout(this->httpClient) / MSEC_PER_SEC * 2));
-                        const time_t expiresIn = (time_t)varInt64Force(expiresInStr);
-
-                        this->accessTokenExpirationTime = timeBegin + expiresIn - clientTimeoutPeriod;
-                    }
-                    MEM_CONTEXT_OBJ_END();
-                }
-                else
-                    httpRequestError(request, response);
-            }
-
-            // Add authorization header
-            httpHeaderPut(httpHeader, HTTP_HEADER_AUTHORIZATION_STR, strNewFmt("Bearer %s", strZ(this->accessToken)));
-        }
-        // WebId authentication
-        else if (this->keyType == storageAzureKeyTypeWebId)
-        {
-            const time_t timeBegin = time(NULL);
-
-            if (timeBegin >= this->accessTokenExpirationTime)
-            {
-                // Retrive a new access token by exchanging the federated identity token. Documentation for the process can
-                // be found at: https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation
-                // Exact implementation details for the request needed to make the exchange can be found at:
-                // https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow
-                // (see the case for federated credentials).
-
-                // Load the token from the given file for each request since the token may be updated during execution
-                const String *const jwt = strNewBuf(storageGetP(storageNewReadP(storagePosixNewP(FSLASH_STR),
-                                                                                this->federatedTokenFile)));
-
-                // Build form content
-                HttpQuery *const contentQuery = httpQueryNewP();
-                httpQueryAdd(contentQuery, STRDEF("scope"), STRDEF("https://storage.azure.com/.default"));
-                httpQueryAdd(contentQuery, STRDEF("client_id"), this->clientId);
-                httpQueryAdd(contentQuery, STRDEF("client_assertion"), jwt);
-                httpQueryAdd(contentQuery, STRDEF("client_assertion_type"),
-                             STRDEF("urn:ietf:params:oauth:client-assertion-type:jwt-bearer"));
-                httpQueryAdd(contentQuery, STRDEF("grant_type"), STRDEF("client_credentials"));
-
-                String *const content = httpQueryRenderP(contentQuery);
-
-                HttpHeader *const authHeader = httpHeaderNew(NULL);
-                httpHeaderAdd(authHeader, HTTP_HEADER_HOST_STR, this->credHost);
-                httpHeaderAdd(authHeader, HTTP_HEADER_CONTENT_TYPE_STR, HTTP_HEADER_CONTENT_TYPE_APP_FORM_URL_STR);
-                httpHeaderAdd(authHeader, HTTP_HEADER_CONTENT_LENGTH_STR, strNewFmt("%zu", strSize(content)));
-
-                const String *const path = strNewFmt("/%s/oauth2/v2.0/token", strZ(this->tenantId));
-                HttpRequest *const request = httpRequestNewP(
-                    this->credHttpClient, HTTP_VERB_POST_STR, path, .header = authHeader, .content = BUFSTR(content));
+                HttpRequest *const request =
+                    this->keyType == storageAzureKeyTypeAuto ? storageAzureAuthAuto(this) : storageAzureAuthWebId(this);
                 HttpResponse *const response = httpRequestResponse(request, true);
 
                 // Set the access_token on success and store an expiration time when we should re-fetch it
