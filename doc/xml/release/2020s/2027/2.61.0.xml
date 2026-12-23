@@ -156,8 +156,13 @@
             </release-item>
 
             <release-item>
-                <github-issue id="2888"/>
-                <github-pull-request id="2894"/>
+                <commit subject="Add syncfs restore synchronization method.">
+                    <github-issue id="2888"/>
+                    <github-pull-request id="2894"/>
+                </commit>
+                <commit subject="Get restore sync device from the open descriptor.">
+                    <github-pull-request id="2958"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="matt.oldfield"/>

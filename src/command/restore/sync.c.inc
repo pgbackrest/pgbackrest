@@ -39,18 +39,13 @@ restoreSyncFreeResource(THIS_VOID)
     ASSERT(this != NULL);
 
     for (unsigned int fileSystemIdx = 0; fileSystemIdx < lstSize(this->fileSystemList); fileSystemIdx++)
-    {
-        const RestoreSyncFileSystem *const fileSystem = lstGet(this->fileSystemList, fileSystemIdx);
-
-        if (fileSystem->fd != -1)
-            (void)close(fileSystem->fd);
-    }
+        (void)close(((const RestoreSyncFileSystem *)lstGet(this->fileSystemList, fileSystemIdx))->fd);
 
     FUNCTION_LOG_RETURN_VOID();
 }
 
 /***********************************************************************************************************************************
-Retain a descriptor for the filesystem containing a path. No descriptor is opened when a descriptor for the filesystem is already
+Retain a descriptor for the filesystem containing a path. The descriptor is closed when a descriptor for the filesystem is already
 retained.
 ***********************************************************************************************************************************/
 static void
@@ -64,8 +59,19 @@ restoreSyncPathAdd(RestoreSync *const this, const String *const path)
     ASSERT(this != NULL);
     ASSERT(path != NULL);
 
+    const int fd = open(strZ(path), O_RDONLY | O_CLOEXEC | O_DIRECTORY, 0);
+    THROW_ON_SYS_ERROR_FMT(fd == -1, PathOpenError, "unable to open path '%s' for synchronization", strZ(path));
+
+    // Get the device from the descriptor
     struct stat info;
-    THROW_ON_SYS_ERROR_FMT(stat(strZ(path), &info) == -1, FileInfoError, "unable to get info for path '%s'", strZ(path));
+
+    if (fstat(fd, &info) == -1)
+    {
+        const int errNo = errno;
+
+        (void)close(fd);
+        THROW_SYS_ERROR_CODE_FMT(errNo, FileInfoError, "unable to get info for path '%s'", strZ(path));
+    }
 
     bool found = false;
 
@@ -78,19 +84,15 @@ restoreSyncPathAdd(RestoreSync *const this, const String *const path)
         }
     }
 
-    if (!found)
+    if (found)
+        (void)close(fd);
+    else
     {
-        RestoreSyncFileSystem *fileSystem;
-
         MEM_CONTEXT_OBJ_BEGIN(this->fileSystemList)
         {
-            fileSystem = lstAdd(
-                this->fileSystemList, &(RestoreSyncFileSystem){.device = info.st_dev, .fd = -1, .path = strDup(path)});
+            lstAdd(this->fileSystemList, &(RestoreSyncFileSystem){.device = info.st_dev, .fd = fd, .path = strDup(path)});
         }
         MEM_CONTEXT_OBJ_END();
-
-        fileSystem->fd = open(strZ(path), O_RDONLY | O_CLOEXEC | O_DIRECTORY, 0);
-        THROW_ON_SYS_ERROR_FMT(fileSystem->fd == -1, PathOpenError, "unable to open path '%s' for synchronization", strZ(path));
     }
 
     FUNCTION_LOG_RETURN_VOID();
