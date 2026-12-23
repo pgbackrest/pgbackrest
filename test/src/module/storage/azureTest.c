@@ -1451,7 +1451,9 @@ testRun(void)
 
                 #define TEST_SERVICE_TENANT_ID                      "tenant1234"
                 #define TEST_SERVICE_CLIENT_ID                      "client1234"
+                // {uncrustify_off - comment inside string}
                 #define TEST_SERVICE_AUTHORITY_HOST                 "https://login.microsoftonline.com/"
+                // {uncrustify_on}
                 #define TEST_SERVICE_TOKEN                          "token1234"
                 #define TEST_SERVICE_TOKEN_FILE                     TEST_PATH "/web-id-token"
 
