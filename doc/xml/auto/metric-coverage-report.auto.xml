@@ -1,8 +1,8 @@
 <table-row>
     <table-cell>command</table-cell>
     <table-cell>17/17 (100.00%)</table-cell>
-    <table-cell>104/104 (100.00%)</table-cell>
-    <table-cell>210/210 (100.00%)</table-cell>
+    <table-cell>106/106 (100.00%)</table-cell>
+    <table-cell>212/212 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -28,9 +28,9 @@
 
 <table-row>
     <table-cell>command/archive/push</table-cell>
-    <table-cell>12/12 (100.00%)</table-cell>
-    <table-cell>148/148 (100.00%)</table-cell>
-    <table-cell>369/369 (100.00%)</table-cell>
+    <table-cell>16/16 (100.00%)</table-cell>
+    <table-cell>216/216 (100.00%)</table-cell>
+    <table-cell>500/500 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -57,8 +57,8 @@
 <table-row>
     <table-cell>command/expire</table-cell>
     <table-cell>13/13 (100.00%)</table-cell>
-    <table-cell>300/300 (100.00%)</table-cell>
-    <table-cell>423/423 (100.00%)</table-cell>
+    <table-cell>304/304 (100.00%)</table-cell>
+    <table-cell>426/426 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -99,8 +99,8 @@
 <table-row>
     <table-cell>command/restore</table-cell>
     <table-cell>37/37 (100.00%)</table-cell>
-    <table-cell>720/720 (100.00%)</table-cell>
-    <table-cell>1337/1337 (100.00%)</table-cell>
+    <table-cell>722/722 (100.00%)</table-cell>
+    <table-cell>1342/1342 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -127,8 +127,8 @@
 <table-row>
     <table-cell>common</table-cell>
     <table-cell>160/160 (100.00%)</table-cell>
-    <table-cell>690/690 (100.00%)</table-cell>
-    <table-cell>1521/1521 (100.00%)</table-cell>
+    <table-cell>664/664 (100.00%)</table-cell>
+    <table-cell>1492/1492 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -169,8 +169,8 @@
 <table-row>
     <table-cell>common/crypto</table-cell>
     <table-cell>38/38 (100.00%)</table-cell>
-    <table-cell>94/94 (100.00%)</table-cell>
-    <table-cell>458/458 (100.00%)</table-cell>
+    <table-cell>96/96 (100.00%)</table-cell>
+    <table-cell>463/463 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -218,8 +218,8 @@
 <table-row>
     <table-cell>common/io/tls</table-cell>
     <table-cell>35/35 (100.00%)</table-cell>
-    <table-cell>122/122 (100.00%)</table-cell>
-    <table-cell>385/385 (100.00%)</table-cell>
+    <table-cell>124/124 (100.00%)</table-cell>
+    <table-cell>387/387 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -240,7 +240,7 @@
     <table-cell>db</table-cell>
     <table-cell>23/23 (100.00%)</table-cell>
     <table-cell>94/94 (100.00%)</table-cell>
-    <table-cell>301/301 (100.00%)</table-cell>
+    <table-cell>304/304 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -274,8 +274,8 @@
 <table-row>
     <table-cell>protocol</table-cell>
     <table-cell>61/61 (100.00%)</table-cell>
-    <table-cell>268/268 (100.00%)</table-cell>
-    <table-cell>865/865 (100.00%)</table-cell>
+    <table-cell>270/270 (100.00%)</table-cell>
+    <table-cell>866/866 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -329,14 +329,14 @@
 
 <table-row>
     <table-cell>storage/sftp</table-cell>
-    <table-cell>39/39 (100.00%)</table-cell>
-    <table-cell>408/408 (100.00%)</table-cell>
-    <table-cell>763/763 (100.00%)</table-cell>
+    <table-cell>40/40 (100.00%)</table-cell>
+    <table-cell>416/416 (100.00%)</table-cell>
+    <table-cell>775/775 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
     <table-cell>TOTAL</table-cell>
-    <table-cell>1733/1733 (100.00%)</table-cell>
-    <table-cell>10784/10786 (99.98%)</table-cell>
-    <table-cell>25462/25462 (100.00%)</table-cell>
+    <table-cell>1738/1738 (100.00%)</table-cell>
+    <table-cell>10848/10850 (99.98%)</table-cell>
+    <table-cell>25597/25597 (100.00%)</table-cell>
 </table-row>

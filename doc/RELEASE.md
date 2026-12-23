@@ -6,9 +6,17 @@ If there have been PostgreSQL minor releases since the last pgBackRest release t
 
 ## Create a branch to test the release
 
+For a minor release (x.y.0) create the test branch from `integration`:
 ```
-git checkout -b release-ci
+git checkout -b release-ci integration
 ```
+
+For a patch release (x.y.z where z > 0) do not run the command above. A patch release is made on `integration-x.y.z-ci`, e.g. `integration-2.60.1-ci`. This branch is created from the prior release, contains the begin commit, the backported commits, and the final release commit, and is pushed to the project repository for testing. Create the test branch from it and push the test branch to a fork for testing until it is merged to `integration-x.y.z-ci`:
+```
+git checkout -b release-x.y.z-ci integration-x.y.z-ci
+```
+
+The release notes of a patch release are checked against the git history that ends at the newest commit also in the local `integration-x.y.z-ci` branch, so commits made only on the test branch are not included. Every commit in that history must be claimed by a release note item. Without a local `integration-x.y.z-ci` branch the history ends at HEAD and the claim check is skipped.
 
 ## Update the date, version, and release title
 
@@ -34,8 +42,23 @@ to:
 
 Add new sponsors and move to past sponsors when sponsorship has lapsed.
 
+## Add release news item
+
+Add a section for the release at the top of `doc/xml/news.xml`, copied from the section of the prior release, e.g.:
+```
+    <section id="release-2-60-1" date="2026-11-16">
+        <title><backrest/> 2.60.1 Released</title>
+```
+
+Update the id, date, and version, including the version in the first paragraph and in the release notes link. The date must match the release date in `doc/xml/release.xml`.
+
+List the most important features and improvements from the release notes, each followed by the contributor, under `Significant New Features and Improvements`. For a patch release list the bug fixes under `Bug Fixes`.
+
+Update the important notes and remove any that no longer apply. Update the sponsor list to match the current sponsors.
+
 ## Build release documentation
 ```
+pgbackrest/test/test.py --vm=u24 vm-build
 pgbackrest/doc/release.py --build
 ```
 
@@ -47,29 +70,7 @@ git push origin release-ci
 
 ## Run Coverity
 
-- Prepare Coverity build directory (update version/paths as required):
-```
-mkdir coverity
-tar -xvf ~/Downloads/cov-analysis-linux-arm64-2024.6.1.tar.gz --strip-components=1 -C ~/coverity
-export COVERITY_TOKEN=?
-export COVERITY_EMAIL=?
-export COVERITY_VERSION=?
-```
-
-- Clean directories and run Coverity:
-```
-rm -rf .cache/ccache && rm -rf build && rm -rf pgbackrest.tgz && rm -rf cov-int
-meson setup -Dwerror=true -Dfatal-errors=true -Dbuildtype=debug build pgbackrest
-coverity/bin/cov-build --dir cov-int ninja -C build
-tar czvf pgbackrest.tgz cov-int
-```
-
-- Upload results:
-```
-curl --form token=${COVERITY_TOKEN?} --form email="${COVERITY_EMAIL?}" --form file=@pgbackrest.tgz \
-    --form version="${COVERITY_VERSION?}" --form description="pre-release build" \
-    "https://scan.coverity.com/builds?project=pgbackrest%2Fpgbackrest"
-```
+Run the `coverity` workflow from the Actions tab of the project repository with `ref` set to the release test branch, e.g. `release-ci`. The ref must be in the project repository.
 
 Check issues at https://scan.coverity.com/projects/pgbackrest-pgbackrest then fix and repeat Coverity runs as needed.
 
@@ -138,7 +139,7 @@ Documentation Features:
 * Add user guide for Debian.
 ```
 
-Commit to integration with the above message and push to CI.
+Commit to integration (`integration-x.y.z-ci` for a patch release) with the above message and push to CI.
 
 Wait for CI testing to complete before proceeding to the next step.
 

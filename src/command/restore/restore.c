@@ -3,6 +3,8 @@ Restore Command
 ***********************************************************************************************************************************/
 #include <build.h>
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "command/lock.h"
@@ -13,8 +15,7 @@ Restore Command
 #include "common/user.h"
 #include "config/config.h"
 #include "config/exec.h"
-#include "info/infoArchive.h"
-#include "info/infoBackup.h"
+#include "info/helper.h"
 #include "info/manifest/manifest.h"
 #include "postgres/interface.h"
 #include "postgres/version.h"
@@ -27,7 +28,46 @@ Restore Command
 #include "process.c.inc"
 #include "remap.c.inc"
 #include "select.c.inc"
+#include "sync.c.inc"
 #include "validate.c.inc"
+
+/***********************************************************************************************************************************
+Synchronize restored paths in the data directory except global. The global path is synchronized after pg_control is written.
+***********************************************************************************************************************************/
+static void
+restorePathSync(const Manifest *const manifest)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(MANIFEST, manifest);
+    FUNCTION_LOG_END();
+
+    ASSERT(manifest != NULL);
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        for (unsigned int pathIdx = 0; pathIdx < manifestPathTotal(manifest); pathIdx++)
+        {
+            const String *const manifestName = manifestPath(manifest, pathIdx)->name;
+
+            // Skip the pg_tblspc path because it only maps to the manifest. We should remove this in a future release but not
+            // much can be done about it for now.
+            if (strEq(manifestName, MANIFEST_TARGET_PGTBLSPC_STR))
+                continue;
+
+            // We'll sync global after pg_control is written
+            if (strEq(manifestName, STRDEF(MANIFEST_TARGET_PGDATA "/" PG_PATH_GLOBAL)))
+                continue;
+
+            const String *const pgPath = storagePathP(storagePg(), manifestPathPg(manifestName));
+
+            LOG_DETAIL_FMT("sync path '%s'", strZ(pgPath));
+            storagePathSyncP(storagePgWrite(), pgPath);
+        }
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN_VOID();
+}
 
 /**********************************************************************************************************************************/
 FN_EXTERN void
@@ -55,7 +95,11 @@ cmdRestore(void)
         const RestoreBackupData backupData = restoreBackupSet();
 
         // Load manifest
-        RestoreJobData jobData = {.repoIdx = backupData.repoIdx};
+        RestoreJobData jobData =
+        {
+            .repoIdx = backupData.repoIdx,
+            .syncFileSystem = cfgOptionStrId(cfgOptRestoreSyncMethod) == CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS,
+        };
 
         jobData.manifest = manifestLoadFile(
             storageRepoIdx(backupData.repoIdx),
@@ -65,15 +109,19 @@ cmdRestore(void)
         if (manifestData(jobData.manifest)->backupOptionOnline)
         {
             const ManifestData *const data = manifestData(jobData.manifest);
-            const InfoArchive *const archiveInfo = infoArchiveLoadFile(
-                storageRepoIdx(backupData.repoIdx), INFO_ARCHIVE_PATH_FILE_STR, cfgCipherSpecMainIdx(backupData.repoIdx));
+            const InfoArchive *const archiveInfo = infoArchiveRepoIdx(backupData.repoIdx);
 
-            timelineVerify(
-                storageRepoIdx(backupData.repoIdx),
-                strNewFmt("%s-%u", strZ(pgVersionToStr(data->pgVersion)), data->pgId), data->pgVersion,
-                cvtZToUIntBase(strZ(strSubN(data->archiveStart, 0, 8)), 16), pgLsnFromStr(data->lsnStart),
-                cfgOptionStrNull(cfgOptTargetTimeline), cfgOptionSeq(cfgOptType),
-                infoArchiveCipherSpecMap(archiveInfo));
+            // A target timeline equal to the backup timeline is set to current. PostgreSQL requires a history file for a numeric
+            // target timeline other than 1.
+            if (timelineVerify(
+                    storageRepoIdx(backupData.repoIdx),
+                    strNewFmt("%s-%u", strZ(pgVersionToStr(data->pgVersion)), data->pgId), data->pgVersion,
+                    cvtZToUIntBase(strZ(strSubN(data->archiveStart, 0, 8)), 16), pgLsnFromStr(data->lsnStart),
+                    cfgOptionStrNull(cfgOptTargetTimeline), cfgOptionSeq(cfgOptType),
+                    infoArchiveCipherSpecMap(archiveInfo)))
+            {
+                cfgOptionSet(cfgOptTargetTimeline, cfgSourceParam, VARSTRDEF(RECOVERY_TARGET_TIMELINE_CURRENT));
+            }
         }
 
         // Remotes (if any) are no longer needed since the rest of the repository reads will be done by the local processes
@@ -123,6 +171,11 @@ cmdRestore(void)
 
         // Clean the data directory and build path/link structure
         restoreCleanBuild(jobData.manifest, jobData.rootReplaceUser, jobData.rootReplaceGroup);
+
+#ifdef HAVE_SYNCFS
+        // Open filesystems containing restored paths before workers write
+        RestoreSync *const sync = jobData.syncFileSystem ? restoreSyncNew(jobData.manifest) : NULL;
+#endif
 
         // Generate processing queues
         const uint64_t sizeTotal = restoreProcessQueue(jobData.manifest, &jobData.queueList);
@@ -207,23 +260,16 @@ cmdRestore(void)
         }
 
         // Sync paths in the data directory
-        for (unsigned int pathIdx = 0; pathIdx < manifestPathTotal(jobData.manifest); pathIdx++)
+#ifdef HAVE_SYNCFS
+        if (jobData.syncFileSystem)
         {
-            const String *const manifestName = manifestPath(jobData.manifest, pathIdx)->name;
-
-            // Skip the pg_tblspc path because it only maps to the manifest. We should remove this in a future release but not much
-            // can be done about it for now.
-            if (strEqZ(manifestName, MANIFEST_TARGET_PGTBLSPC))
-                continue;
-
-            // We'll sync global after pg_control is written
-            if (strEq(manifestName, STRDEF(MANIFEST_TARGET_PGDATA "/" PG_PATH_GLOBAL)))
-                continue;
-
-            const String *const pgPath = storagePathP(storagePg(), manifestPathPg(manifestName));
-
-            LOG_DETAIL_FMT("sync path '%s'", strZ(pgPath));
-            storagePathSyncP(storagePgWrite(), pgPath);
+            restoreFileSystemSync(sync);
+            objFree(sync);
+        }
+        else
+#endif
+        {
+            restorePathSync(jobData.manifest);
         }
 
         // Rename pg_control to remove the temp extension. This is done last to prevent a partially restored (or unsynced) cluster

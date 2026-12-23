@@ -8,6 +8,7 @@ Test Restore Command
 #include "common/compress/helper.h"
 #include "common/crypto/cipherBlock.h"
 #include "common/io/bufferRead.h"
+#include "info/infoArchive.intern.h"
 #include "postgres/version.h"
 #include "storage/helper.h"
 #include "storage/posix/storage.h"
@@ -142,6 +143,45 @@ testManifestMinimal(const String *label, unsigned int pgVersion, const String *p
 
     FUNCTION_HARNESS_RETURN(MANIFEST, result);
 }
+
+#ifdef HAVE_SYNCFS
+
+/***********************************************************************************************************************************
+Check restore state before writes and before pg_control is published
+***********************************************************************************************************************************/
+static void
+testRestoreSyncBeforeWrite(void)
+{
+    CHECK(
+        TestError, !storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL)),
+        "old control file must be removed before deferred writes");
+    CHECK(
+        TestError, !storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL "." STORAGE_FILE_TEMP_EXT)),
+        "filesystem guard must be opened before control file restoration");
+    CHECK(
+        TestError, !storageExistsP(storagePg(), BACKUP_MANIFEST_FILE_STR),
+        "filesystem guard must be opened before restart manifest write");
+}
+
+static void
+testRestoreSyncBeforePublish(void)
+{
+    CHECK(TestError, storageExistsP(storagePg(), PG_FILE_PGVERSION_STR), "PG_VERSION must be restored before the barrier");
+    CHECK(
+        TestError, storageExistsP(storagePg(), PG_FILE_POSTGRESQLAUTOCONF_STR),
+        "recovery configuration must be written before the barrier");
+    CHECK(
+        TestError, storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL "." STORAGE_FILE_TEMP_EXT)),
+        "temporary control file must be restored before the barrier");
+    CHECK(
+        TestError, !storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL)),
+        "control file must not be published before the barrier");
+    CHECK(
+        TestError, !storageExistsP(storagePg(), BACKUP_MANIFEST_FILE_STR),
+        "restart manifest must be removed before the barrier");
+}
+
+#endif
 
 /***********************************************************************************************************************************
 Test Run
@@ -710,6 +750,17 @@ testRun(void)
             restoreManifestValidate(manifest, STRDEF("20161219-212741F_20161219-212918I")), FormatError,
             "requested backup '20161219-212741F_20161219-212918I' and manifest label '20161219-212741F' do not match\n"
             "HINT: this indicates some sort of corruption (at the very least paths have been renamed).");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("error on unsupported version");
+
+        manifest = testManifestMinimal(STRDEF("20161219-212741F"), 90600, STRDEF("/pg"));
+
+        TEST_ERROR(
+            restoreManifestValidate(manifest, STRDEF("20161219-212741F")), VersionNotSupportedError,
+            "invalid PostgreSQL version 9.6\n"
+            "HINT: is this version of PostgreSQL supported?\n"
+            "HINT: is pgBackRest up to date on all hosts?");
     }
 
     // *****************************************************************************************************************************
@@ -1017,7 +1068,7 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("owner is not root and all ownership is good");
 
-        Manifest *manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_96, pgPath);
+        Manifest *manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_10, pgPath);
         const String *rootReplaceUser = NULL;
         const String *rootReplaceGroup = NULL;
 
@@ -1026,7 +1077,7 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("owner is not root but has no user name");
 
-        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275I"), PG_VERSION_96, pgPath);
+        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275I"), PG_VERSION_10, pgPath);
 
         userLocalData.groupName = NULL;
         userLocalData.userName = NULL;
@@ -1045,7 +1096,7 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("owner is not root and some ownership is bad");
 
-        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_96, pgPath);
+        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_10, pgPath);
 
         ManifestPath path = {.name = STRDEF("pg_data/bogus_path"), .user = STRDEF("path-user-bogus")};
         manifestPathAdd(manifest, &path);
@@ -1075,7 +1126,7 @@ testRun(void)
         hrnCfgArgRaw(argList, cfgOptPgPath, pgPath);
         HRN_CFG_LOAD(cfgCmdRestore, argList);
 
-        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_96, pgPath);
+        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_10, pgPath);
         userLocalData.userRoot = true;
 
         HRN_STORAGE_PATH_CREATE(storagePgWrite(), NULL, .mode = 0700);
@@ -1100,7 +1151,7 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("owner is root and group is bad");
 
-        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_96, pgPath);
+        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_10, pgPath);
 
         manifestFileAdd(manifest, &file);
         manifestLinkAdd(manifest, &link);
@@ -1118,7 +1169,7 @@ testRun(void)
 #ifdef TEST_CONTAINER_REQUIRED
         TEST_TITLE("owner is root and ownership of pg_data is bad");
 
-        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_96, pgPath);
+        manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_10, pgPath);
 
         manifestPathAdd(manifest, &path);
         manifestFileAdd(manifest, &file);
@@ -1178,7 +1229,7 @@ testRun(void)
 
         const String *pgPath = STRDEF(TEST_PATH "/pg");
         const String *repoPath = STRDEF(TEST_PATH "/repo");
-        Manifest *manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_96, pgPath);
+        Manifest *manifest = testManifestMinimal(STRDEF("20161219-212741F_20161219-21275D"), PG_VERSION_10, pgPath);
 
         StringList *argList = strLstNew();
         hrnCfgArgRawZ(argList, cfgOptStanza, "test1");
@@ -2069,36 +2120,36 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("timelineVerify()");
 
-        TEST_RESULT_VOID(
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_11, 1, 0xA1, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow current timeline because of version");
-        TEST_RESULT_VOID(
+            false, "follow current timeline because of version");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_11, 1, 0xA1, STRDEF("latest"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow latest timeline as requested");
-        TEST_RESULT_VOID(
+            false, "follow latest timeline as requested");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 1, 0xA1, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow latest timeline because of version");
-        TEST_RESULT_VOID(
+            false, "follow latest timeline because of version");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 1, 0xA1, STRDEF("current"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow current timeline as requested");
-        TEST_RESULT_VOID(
+            false, "follow current timeline as requested");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 1, 0xA1, STRDEF("1"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow requested timeline (same as current)");
-        TEST_RESULT_VOID(
+            true, "follow requested timeline (same as current)");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 0x10, 0xA1, STRDEF("0x10"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow requested hex timeline (same as current)");
+            true, "follow requested hex timeline (same as current)");
         TEST_ERROR(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 0x10, 0xA1, STRDEF("bogus"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
@@ -2119,26 +2170,26 @@ testRun(void)
             "# comment\n"
             "8\t0/4000000\tcomment\n"
             "9\t0/5000000\tcomment\n");
-        TEST_RESULT_VOID(
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 10, 0x4FFFFFF, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow current timeline");
-        TEST_RESULT_VOID(
+            false, "follow current timeline");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x4FFFFFF, NULL, CFGOPTVAL_RESTORE_TYPE_IMMEDIATE,
                 cipherSpecMapNew()),
-            "follow current timeline (based on type immediate)");
-        TEST_RESULT_VOID(
+            false, "follow current timeline (based on type immediate)");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x4FFFFFF, NULL, CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "follow latest timeline");
-        TEST_RESULT_VOID(
+            false, "follow latest timeline");
+        TEST_RESULT_BOOL(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x4FFFFFF, STRDEF("10"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
                 cipherSpecMapNew()),
-            "target timeline found");
+            false, "target timeline found");
         TEST_ERROR(
             timelineVerify(
                 storageRepoIdx(0), STRDEF("17-1"), PG_VERSION_12, 9, 0x6000000, STRDEF("10"), CFGOPTVAL_RESTORE_TYPE_DEFAULT,
@@ -2209,6 +2260,113 @@ testRun(void)
     }
 
     // *****************************************************************************************************************************
+    if (testBegin("restoreSyncNew() and restoreFileSystemSync()"))
+    {
+#ifdef HAVE_SYNCFS
+        harnessLogLevelSet(logLevelWarn);
+
+        StringList *argList = strLstNew();
+        hrnCfgArgRawZ(argList, cfgOptStanza, "test1");
+        hrnCfgArgRawZ(argList, cfgOptPgPath, "/pg");
+        HRN_CFG_LOAD(cfgCmdRestore, argList);
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("one descriptor per filesystem");
+
+        Manifest *manifest = testManifestMinimal(STRDEF("20161219-212741F"), PG_VERSION_17, STRDEF("/pg"));
+        HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_data/pg_wal");
+        HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_data/pg_xact");
+        HRN_MANIFEST_PATH_ADD(manifest, .name = MANIFEST_TARGET_PGTBLSPC);
+        HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_tblspc/16384");
+        HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_tblspc/16384/PG_17_202406281");
+        lstSort(manifest->pub.pathList, sortOrderAsc);
+
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
+            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 2},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_xact", .fd = 92},
+            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 92},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_tblspc/16384", .fd = 93},
+            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 3},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_tblspc/16384/PG_17_202406281", .fd = 94},
+            {.op = hrnRestoreSyncOpStat, .fd = 94, .device = 4},
+            {.op = hrnRestoreSyncOpSync, .fd = 90},
+            {.op = hrnRestoreSyncOpSync, .fd = 91},
+            {.op = hrnRestoreSyncOpSync, .fd = 93},
+            {.op = hrnRestoreSyncOpSync, .fd = 94},
+            {.op = hrnRestoreSyncOpClose, .fd = 90},
+            {.op = hrnRestoreSyncOpClose, .fd = 91},
+            {.op = hrnRestoreSyncOpClose, .fd = 93},
+            {.op = hrnRestoreSyncOpClose, .fd = 94});
+
+        RestoreSync *sync = NULL;
+        TEST_ASSIGN(sync, restoreSyncNew(manifest), "open restored paths");
+        TEST_RESULT_UINT(lstSize(sync->fileSystemList), 4, "four filesystems retained");
+        TEST_RESULT_STR_Z(((RestoreSyncFileSystem *)lstGet(sync->fileSystemList, 1))->path, "/pg/pg_wal", "WAL retained");
+        TEST_RESULT_STR_Z(
+            ((RestoreSyncFileSystem *)lstGet(sync->fileSystemList, 3))->path, "/pg/pg_tblspc/16384/PG_17_202406281",
+            "tablespace version path retained");
+        TEST_RESULT_VOID(restoreFileSystemSync(sync), "sync each filesystem");
+        TEST_RESULT_VOID(objFree(sync), "free sync");
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("open failure");
+
+        manifest = testManifestMinimal(STRDEF("20161219-212741F"), PG_VERSION_17, STRDEF("/pg"));
+        HRN_MANIFEST_PATH_ADD(manifest, .name = "pg_data/pg_wal");
+
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .errNo = EMFILE},
+            {.op = hrnRestoreSyncOpClose, .fd = 90});
+        TEST_ERROR_FMT(
+            restoreSyncNew(manifest), PathOpenError, "unable to open path '/pg/pg_wal' for synchronization: [%d] %s", EMFILE,
+            strerror(EMFILE));
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("stat failure");
+
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
+            {.op = hrnRestoreSyncOpStat, .fd = 91, .errNo = EIO},
+            {.op = hrnRestoreSyncOpClose, .fd = 91},
+            {.op = hrnRestoreSyncOpClose, .fd = 90});
+        TEST_ERROR_FMT(
+            restoreSyncNew(manifest), FileInfoError, "unable to get info for path '/pg/pg_wal': [%d] %s", EIO, strerror(EIO));
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("sync failure");
+
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = "/pg/pg_wal", .fd = 91},
+            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 2},
+            {.op = hrnRestoreSyncOpSync, .fd = 90},
+            {.op = hrnRestoreSyncOpSync, .fd = 91, .errNo = ENOSPC},
+            {.op = hrnRestoreSyncOpClose, .fd = 90},
+            {.op = hrnRestoreSyncOpClose, .fd = 91});
+        TEST_ASSIGN(sync, restoreSyncNew(manifest), "open two filesystems");
+        TEST_ERROR_FMT(
+            restoreFileSystemSync(sync), FileSyncError, "unable to sync filesystem containing '/pg/pg_wal': [%d] %s", ENOSPC,
+            strerror(ENOSPC));
+        TEST_RESULT_VOID(objFree(sync), "free sync");
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "script done");
+
+        hrnRestoreSyncScriptClear();
+#endif
+    }
+
+    // *****************************************************************************************************************************
     if (testBegin("cmdRestore()"))
     {
         const String *pgPath = STRDEF(TEST_PATH "/pg");
@@ -2251,7 +2409,11 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptSet, "20161219-212741F");
         hrnCfgArgKeyRawStrId(argList, cfgOptRepoCipherType, 2, cipherTypeAes256Cbc);
         hrnCfgEnvKeyRawZ(cfgOptRepoCipherPass, 2, TEST_CIPHER_PASS);
-        HRN_CFG_LOAD(cfgCmdRestore, argList);
+
+        // Target timeline equal to the backup timeline
+        StringList *const argListTimeline = strLstDup(argList);
+        hrnCfgArgRawZ(argListTimeline, cfgOptTargetTimeline, "1");
+        HRN_CFG_LOAD(cfgCmdRestore, argListTimeline);
 
         #define TEST_LABEL                                          "20161219-212741F"
         #define TEST_PGDATA                                         MANIFEST_TARGET_PGDATA "/"
@@ -2335,7 +2497,7 @@ testRun(void)
 
         // Write archive.info to the encrypted repo
         CipherSpecMap *const cipherSpecMapArchive = cipherSpecMapNew();
-        cipherSpecMapAdd(
+        cipherSpecMapAddP(
             cipherSpecMapArchive, CIPHER_SPEC_MAP_ID_DEFAULT_STR,
             cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF(TEST_CIPHER_PASS_ARCHIVE), .digest = hashTypeSha1));
 
@@ -2368,6 +2530,8 @@ testRun(void)
                 "P00 DETAIL: sync path '" TEST_PATH "/pg/global'\n"
                 "P00   INFO: restore size = 3B, file total = 1",
                 TEST_PATH, TEST_PATH, TEST_PATH, TEST_PATH));
+
+        TEST_RESULT_STR_Z(cfgOptionStr(cfgOptTargetTimeline), "current", "target timeline is current");
 
         // Remove recovery.conf before file comparison since it will have a new timestamp. Make sure it existed, though.
         HRN_STORAGE_REMOVE(storagePgWrite(), PG_FILE_RECOVERYCONF, .errorOnMissing = true);
@@ -2655,6 +2819,9 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptLinkMap, "postgresql.conf=../config/postgresql.conf");
         hrnCfgArgRawZ(argList, cfgOptLinkMap, "pg_hba.conf=../config/pg_hba.conf");
         hrnCfgArgRawZ(argList, cfgOptLinkMap, "pg_xact=../xact");
+#ifdef HAVE_SYNCFS
+        hrnCfgArgRawStrId(argList, cfgOptRestoreSyncMethod, CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS);
+#endif
         HRN_CFG_LOAD(cfgCmdRestore, argList);
 
         #define TEST_LABEL_FULL                                     "20161219-212741F"
@@ -2716,7 +2883,7 @@ testRun(void)
             // PG_VERSION
             HRN_MANIFEST_FILE_ADD(
                 manifest, .name = TEST_PGDATA PG_FILE_PGVERSION, .size = 3, .sizeRepo = 3, .timestamp = 1482182860,
-                .bundleId = 1, .checksumSha1 = "f5b7e6d36dc0113f61b36c700817d42b96f7b037");
+                .bundleId = 1, .checksumSha1 = "4143d3a341877154d6e95211464e1df1015b74bd");
 
             HRN_MANIFEST_FILE_ADD(
                 manifest, .name = TEST_PGDATA "yyy", .size = 3, .sizeRepo = 3, .timestamp = 1482182860, .bundleId = 1,
@@ -2733,7 +2900,7 @@ testRun(void)
                 .bundleId = 1, .bundleOffset = 17, .checksumSha1 = "d7dacae2c968388960bf8970080a980ed5c5dcb7");
             HRN_STORAGE_PUT_Z(
                 storageRepoWrite(), STORAGE_REPO_BACKUP "/" TEST_LABEL "/bundle/1",
-                PG_VERSION_96_Z "\n" PG_VERSION_96_Z "\nyyyxxxxxAzzA");
+                PG_VERSION_10_Z "\n\n" PG_VERSION_10_Z "\n\nyyyxxxxxAzzA");
 
             // base directory
             HRN_MANIFEST_PATH_ADD(manifest, .name = TEST_PGDATA PG_PATH_BASE);
@@ -2745,7 +2912,7 @@ testRun(void)
             HRN_MANIFEST_FILE_ADD(
                 manifest, .name = TEST_PGDATA "base/1/" PG_FILE_PGVERSION, .size = 3, .sizeRepo = 3,
                 .timestamp = 1482182860, .bundleId = 1, .bundleOffset = 4,
-                .checksumSha1 = "f5b7e6d36dc0113f61b36c700817d42b96f7b037");
+                .checksumSha1 = "4143d3a341877154d6e95211464e1df1015b74bd");
 
             // base/1/2
             fileBuffer = bufNew(8192);
@@ -2976,7 +3143,10 @@ testRun(void)
         // Add a few bogus links to be deleted
         THROW_ON_SYS_ERROR(symlink("../wal", zNewFmt("%s/pg_wal2", strZ(pgPath))) == -1, FileOpenError, "unable to create symlink");
 
+        hrnRestoreWriteSyncSet(TEST_PATH "/pg/postgresql.conf", true);
         TEST_RESULT_VOID(hrnCmdRestore(), "successful restore");
+        TEST_RESULT_UINT(hrnRestoreWriteSyncTotal(), 1, "file link synced");
+        hrnRestoreWriteSyncSet(NULL, false);
 
         TEST_RESULT_LOG_FMT(
             "P00   INFO: repo1: restore backup set 20161219-212741F_20161219-212918I\n"
@@ -3021,9 +3191,9 @@ testRun(void)
             "P01 DETAIL: restore file " TEST_PATH "/pg/base/1/10 (bundle 20161219-212741F/1/1, 8KB, [PCT])"
             " checksum 28757c756c03c37aca13692cb719c18d1510c190\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/PG_VERSION (bundle 1/0, 3B, [PCT]) checksum"
-            " f5b7e6d36dc0113f61b36c700817d42b96f7b037\n"
+            " 4143d3a341877154d6e95211464e1df1015b74bd\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/base/1/PG_VERSION (bundle 1/4, 3B, [PCT]) checksum"
-            " f5b7e6d36dc0113f61b36c700817d42b96f7b037\n"
+            " 4143d3a341877154d6e95211464e1df1015b74bd\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/yyy - exists and matches backup (bundle 1/8, 3B, [PCT]) checksum"
             " 186154712b2d5f6791d85b9a0987b98fa231779c\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/xxxxx (bundle 1/11, 5B, [PCT]) checksum"
@@ -3042,6 +3212,9 @@ testRun(void)
             "P01 DETAIL: restore file " TEST_PATH "/pg/global/888 (0B, [PCT])\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/zero-length (bundle 1/16, 0B, [PCT])\n"
             "P00 DETAIL: sync path '" TEST_PATH "/config'\n"
+#ifdef HAVE_SYNCFS
+            "P00 DETAIL: sync filesystem containing '" TEST_PATH "/pg'\n"
+#else
             "P00 DETAIL: sync path '" TEST_PATH "/pg'\n"
             "P00 DETAIL: sync path '" TEST_PATH "/pg/base'\n"
             "P00 DETAIL: sync path '" TEST_PATH "/pg/base/1'\n"
@@ -3052,6 +3225,7 @@ testRun(void)
             "P00 DETAIL: sync path '" TEST_PATH "/pg/pg_xact'\n"
             "P00 DETAIL: sync path '" TEST_PATH "/pg/pg_tblspc/1'\n"
             "P00 DETAIL: sync path '" TEST_PATH "/pg/pg_tblspc/1/PG_10_201707211'\n"
+#endif
             "P00   INFO: restore global/pg_control (performed last to ensure aborted restores cannot be started)\n"
             "P00 DETAIL: sync path '" TEST_PATH "/pg/global'\n"
             "P00   INFO: restore size = [SIZE], file total = 23",
@@ -3215,9 +3389,9 @@ testRun(void)
             "P01 DETAIL: restore file " TEST_PATH "/pg/base/1/10 - exists and matches backup (bundle 20161219-212741F/1/1, 8KB,"
             " [PCT]) checksum 28757c756c03c37aca13692cb719c18d1510c190\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/PG_VERSION - exists and matches backup (bundle 1/0, 3B, [PCT])"
-            " checksum f5b7e6d36dc0113f61b36c700817d42b96f7b037\n"
+            " checksum 4143d3a341877154d6e95211464e1df1015b74bd\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/base/1/PG_VERSION - exists and matches backup (bundle 1/4, 3B, [PCT])"
-            " checksum f5b7e6d36dc0113f61b36c700817d42b96f7b037\n"
+            " checksum 4143d3a341877154d6e95211464e1df1015b74bd\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/yyy - exists and matches backup (bundle 1/8, 3B, [PCT]) checksum"
             " 186154712b2d5f6791d85b9a0987b98fa231779c\n"
             "P01 DETAIL: restore file " TEST_PATH "/pg/xxxxx - exists and matches backup (bundle 1/11, 5B, [PCT]) checksum"
@@ -3443,10 +3617,6 @@ testRun(void)
         const String *pgPath = STRDEF(TEST_PATH "/pg");
         const String *repoPath = STRDEF(TEST_PATH "/repo");
 
-        // Created pg_control and PG_VERSION
-        HRN_PG_CONTROL_PUT(storagePgWrite(), PG_VERSION_15);
-        HRN_STORAGE_PUT_Z(storagePgWrite(), PG_FILE_PGVERSION, PG_VERSION_15_Z);
-
         // Create encrypted stanza
         StringList *argList = strLstNew();
         hrnCfgArgRawZ(argList, cfgOptStanza, "test1");
@@ -3456,6 +3626,10 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptRepoCipherType, "aes-256-cbc");
         hrnCfgEnvRawZ(cfgOptRepoCipherPass, TEST_CIPHER_PASS);
         HRN_CFG_LOAD(cfgCmdStanzaCreate, argList);
+
+        // Create pg_control and PG_VERSION
+        HRN_PG_CONTROL_PUT(storagePgWrite(), PG_VERSION_15);
+        HRN_STORAGE_PUT_Z(storagePgWrite(), PG_FILE_PGVERSION, PG_VERSION_15_Z);
 
         TEST_RESULT_VOID(cmdStanzaCreate(), "stanza create");
 
@@ -3583,6 +3757,33 @@ testRun(void)
         // Make sure restore fails with the invalid file
         TEST_ERROR(hrnCmdRestore(), CryptoError, "raised from local-1 shim protocol: cipher header missing");
 
+#ifdef HAVE_SYNCFS
+        // Worker failure with syncfs
+        StringList *const syncArgList = strLstDup(argList);
+        hrnCfgArgRawStrId(syncArgList, cfgOptRestoreSyncMethod, CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS);
+        HRN_CFG_LOAD(cfgCmdRestore, syncArgList);
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 91},
+            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 91},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 92},
+            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 92},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 93},
+            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 93},
+            {.op = hrnRestoreSyncOpClose, .fd = 90});
+        TEST_ERROR(hrnCmdRestore(), CryptoError, "raised from local-1 shim protocol: cipher header missing");
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "worker failure closes the guard without a filesystem barrier");
+        TEST_RESULT_BOOL(
+            storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL)), false,
+            "worker failure prevents control publication");
+        hrnRestoreSyncScriptClear();
+        HRN_CFG_LOAD(cfgCmdRestore, argList);
+#endif
+
         TEST_RESULT_UINT(
             cipherSpecType(
                 manifestCipherSpec(
@@ -3610,7 +3811,10 @@ testRun(void)
         hrnCfgArgRaw(argList, cfgOptRepoTargetTime, targetTime);
         HRN_CFG_LOAD(cfgCmdRestore, argList);
 
+        hrnRestoreWriteSyncSet(TEST_PATH "/pg/" PG_PATH_BASE "/1/2", true);
         TEST_RESULT_VOID(hrnCmdRestore(), "restore");
+        TEST_RESULT_UINT(hrnRestoreWriteSyncTotal(), 1, "partial block writer retains per-file synchronization");
+        hrnRestoreWriteSyncSet(NULL, false);
 
         TEST_STORAGE_LIST(
             storagePg(), NULL,
@@ -3627,6 +3831,87 @@ testRun(void)
 
         // Check that file was restored to full size with a partial write
         TEST_RESULT_LOG_EMPTY_OR_CONTAINS(", bi 128KB/256KB, ");
+
+#ifdef HAVE_SYNCFS
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("syncfs failure");
+
+        const Buffer *const relationExpected = storageGetP(storageNewReadP(storagePg(), STRDEF(PG_PATH_BASE "/1/2")));
+        Buffer *const relationExtended = bufDup(relationExpected);
+        bufCat(relationExtended, BUFSTRDEF("tail"));
+        HRN_STORAGE_PUT(storagePgWrite(), PG_PATH_BASE "/1/2", relationExtended);
+        HRN_STORAGE_PUT_EMPTY(storagePgWrite(), PG_PATH_BASE "/1/44");
+
+        hrnCfgArgRawStrId(argList, cfgOptRestoreSyncMethod, CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS);
+        HRN_CFG_LOAD(cfgCmdRestore, argList);
+
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90, .callback = testRestoreSyncBeforeWrite},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 91},
+            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 91},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 92},
+            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 92},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 93},
+            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 93},
+            {.op = hrnRestoreSyncOpSync, .fd = 90, .errNo = EIO, .callback = testRestoreSyncBeforePublish},
+            {.op = hrnRestoreSyncOpClose, .fd = 90});
+        TEST_ERROR_FMT(
+            hrnCmdRestore(), FileSyncError, "unable to sync filesystem containing '" TEST_PATH "/pg': [%d] %s", EIO, strerror(EIO));
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "barrier error unwinds the retained descriptor");
+        TEST_RESULT_BOOL(
+            storageExistsP(storagePg(), STRDEF(PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL)), false,
+            "barrier error prevents control publication");
+        TEST_RESULT_BOOL(
+            bufEq(storageGetP(storageNewReadP(storagePg(), STRDEF(PG_PATH_BASE "/1/2"))), relationExpected), true,
+            "delta truncation preserved the original data");
+        TEST_RESULT_LOG_EMPTY_OR_CONTAINS("sync filesystem containing '" TEST_PATH "/pg'");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("syncfs delta restore");
+
+        HRN_CFG_LOAD(cfgCmdRestore, argList);
+        HRN_RESTORE_SYNC_SCRIPT_SET(
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg", .fd = 90, .callback = testRestoreSyncBeforeWrite},
+            {.op = hrnRestoreSyncOpStat, .fd = 90, .device = 1},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base", .fd = 91},
+            {.op = hrnRestoreSyncOpStat, .fd = 91, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 91},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/base/1", .fd = 92},
+            {.op = hrnRestoreSyncOpStat, .fd = 92, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 92},
+            {.op = hrnRestoreSyncOpOpen, .path = TEST_PATH "/pg/global", .fd = 93},
+            {.op = hrnRestoreSyncOpStat, .fd = 93, .device = 1},
+            {.op = hrnRestoreSyncOpClose, .fd = 93},
+            {.op = hrnRestoreSyncOpSync, .fd = 90, .callback = testRestoreSyncBeforePublish},
+            {.op = hrnRestoreSyncOpClose, .fd = 90, .callback = testRestoreSyncBeforePublish});
+        TEST_RESULT_VOID(hrnCmdRestore(), "delta restore with one filesystem barrier");
+        TEST_RESULT_BOOL(hrnRestoreSyncScriptDone(), true, "barrier and close both precede publication");
+        TEST_STORAGE_EXISTS(storagePg(), PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL);
+        TEST_RESULT_BOOL(
+            bufEq(storageGetP(storageNewReadP(storagePg(), STRDEF(PG_PATH_BASE "/1/2"))), relationExpected), true,
+            "rerun retains expected relation contents");
+        TEST_RESULT_LOG_EMPTY_OR_CONTAINS("sync path '" TEST_PATH "/pg/global'");
+        hrnRestoreSyncScriptClear();
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("syncfs block incremental delta restore");
+
+        HRN_STORAGE_PUT(storagePgWrite(), PG_PATH_BASE "/1/2", relation);
+        HRN_CFG_LOAD(cfgCmdRestore, argList);
+        hrnRestoreWriteSyncSet(TEST_PATH "/pg/" PG_PATH_BASE "/1/2", false);
+        TEST_RESULT_VOID(hrnCmdRestore(), "partially restore the block-incremental relation with syncfs");
+        TEST_RESULT_UINT(hrnRestoreWriteSyncTotal(), 1, "partial block writer defers per-file synchronization");
+        hrnRestoreWriteSyncSet(NULL, false);
+        TEST_RESULT_BOOL(
+            bufEq(storageGetP(storageNewReadP(storagePg(), STRDEF(PG_PATH_BASE "/1/2"))), relationExpected), true,
+            "partial block repair restores all expected relation bytes");
+        TEST_RESULT_LOG_EMPTY_OR_CONTAINS(", bi 128KB/256KB, ");
+        TEST_STORAGE_EXISTS(storagePg(), PG_PATH_GLOBAL "/" PG_FILE_PGCONTROL);
+#endif
 
         hrnStorageHelperRepoShimSet(true);
     }

@@ -1,7 +1,7 @@
 header:
   schema-version: 2.2.0
-  last-updated: '2026-10-25'
-  last-reviewed: '2026-10-25'
+  last-updated: '2026-11-28'
+  last-reviewed: '2026-11-28'
   url: https://raw.githubusercontent.com/pgbackrest/pgbackrest/refs/heads/main/.github/security-insights.yml
 project:
   name: pgBackRest
@@ -64,14 +64,19 @@ repository:
     tools:
       - name: Coverity Scan
         type: SAST
-        comment: Runs on the release candidate before each release. Issues found are fixed before the release.
+        comment: >-
+          Runs weekly on the integration branch and on the release candidate before each release. Issues found are fixed before the release.
         rulesets:
           - default
         integration:
-          adhoc: false
+          adhoc: true
           ci: false
           release: true
         results:
+          adhoc:
+            name: Coverity Scan project
+            predicate-uri: https://scan.coverity.com/
+            location: https://scan.coverity.com/projects/pgbackrest-pgbackrest
           release:
             name: Coverity Scan project
             predicate-uri: https://scan.coverity.com/
@@ -85,7 +90,7 @@ repository:
         integration:
           adhoc: false
           ci: true
-          release: false
+          release: true
         results:
           ci:
             name: fuzz CI job
@@ -100,7 +105,7 @@ repository:
         integration:
           adhoc: false
           ci: true
-          release: false
+          release: true
         results:
           ci:
             name: linux and arch CI jobs
@@ -115,12 +120,23 @@ repository:
         integration:
           adhoc: false
           ci: true
-          release: false
+          release: true
         results:
           ci:
             name: compile CI job
             predicate-uri: https://github.com/pizlonator/fil-c
             location: https://github.com/pgbackrest/pgbackrest/actions/workflows/test.yml
+      - name: GitHub Secret Protection
+        type: secret
+        comment: >-
+          Secret scanning monitors the repository for exposed secrets and credentials.
+        rulesets:
+          - default
+        integration:
+          adhoc: false
+          ci: true
+          release: true
+        results: {}
     assessments:
       self:
         comment: Self assessment has not yet been completed.

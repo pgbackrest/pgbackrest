@@ -90,12 +90,25 @@ infoArchiveFormat(const InfoArchive *const this)
 
 FN_EXTERN void infoArchiveFormatSet(InfoArchive *this, unsigned int format);
 
+// Was the file decrypted with the prior cipher spec?
+FN_INLINE_ALWAYS bool
+infoArchiveCipherPrior(const InfoArchive *const this)
+{
+    return infoCipherPrior(infoPgInfo(infoArchivePg(this)));
+}
+
+// Encrypt with the cipher spec on the next save
+FN_EXTERN void infoArchiveCipherPriorClear(InfoArchive *this);
+
 /***********************************************************************************************************************************
 Functions
 ***********************************************************************************************************************************/
 // Add a cipher key for WAL at the next key id, make it current, and record the time of the rotation. Key ids are sequential from
 // one and are never reused. Id zero is reserved for a key migrated from format 5.
 FN_EXTERN void infoArchiveCipherRotate(InfoArchive *this, const CipherSpec *cipherSpec, time_t rotateTime);
+
+// Remove a cipher key for WAL. The current key cannot be removed.
+FN_EXTERN void infoArchiveCipherRemove(InfoArchive *this, const String *id);
 
 // Given a backrest history id and postgres systemId and version, return the archiveId of the best match
 FN_EXTERN const String *infoArchiveIdHistoryMatch(
@@ -122,10 +135,6 @@ Helper functions
 ***********************************************************************************************************************************/
 // Load archive info
 FN_EXTERN InfoArchive *infoArchiveLoadFile(const Storage *storage, const String *fileName, const CipherSpec *cipherSpec);
-
-// Save archive info
-FN_EXTERN void infoArchiveSaveFile(
-    InfoArchive *infoArchive, const Storage *storage, const String *fileName, const CipherSpec *cipherSpec);
 
 /***********************************************************************************************************************************
 Macros for function logging

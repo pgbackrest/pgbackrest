@@ -26,7 +26,7 @@ reader that could not see the format in advance would have to decrypt to learn w
 The header takes the place of the salted magic, which is why the content behind it is encrypted raw. Both are eight bytes followed
 by the salt, so the eight bytes are consumed either way and what follows begins with the salt no matter which was there. It also
 means a file of either kind is opened with the openssl command-line tool the same way: replace the first eight bytes with the magic
-that tool expects.
+that tool expects. A file with a key check has it between the header and the salt, so the first twelve bytes are replaced instead.
 
 A file that begins with the magic rather than the header was written at format 5, the only format there was before the header, so
 that is not an error when a header was expected.
@@ -36,6 +36,8 @@ comes first so it is always in the same place, which is how a version decides wh
 checked once the format turns out to be readable, and it must be valid for this version.
 
 If a key id is indicated by the marker, there is first a byte to indicate the length of the key id and then the key id as a string.
+Otherwise the block cipher stores a key check before the salt. A key id selects a key from a map and is never user-supplied, so only
+a file encrypted with the user passphrase has a key check.
 ***********************************************************************************************************************************/
 #define CIPHER_BLOCK_FORMAT_MAGIC                                   "PGBR"
 #define CIPHER_BLOCK_FORMAT_MAGIC_SIZE                              (sizeof(CIPHER_BLOCK_FORMAT_MAGIC) - 1)
@@ -59,8 +61,9 @@ static_assert(REPOSITORY_FORMAT_MAX < 1000, "repository format must fit in the h
 static_assert(CIPHER_BLOCK_FORMAT_SIZE == 3, "format digits must match the digits the header is written with");
 
 // Max possible size of the header, the fixed part plus a length byte and the longest key id it can contain
-#define CIPHER_BLOCK_FORMAT_HEADER_SIZE_MAX                                                                                        \
-    (CIPHER_BLOCK_FORMAT_HEADER_SIZE + 1 + CIPHER_BLOCK_FORMAT_KEY_SIZE_MAX)
+static_assert(
+    CIPHER_BLOCK_FORMAT_HEADER_SIZE_MAX == CIPHER_BLOCK_FORMAT_HEADER_SIZE + 1 + CIPHER_BLOCK_FORMAT_KEY_SIZE_MAX,
+    "max header size must be the fixed part plus a length byte and the longest key id");
 
 /***********************************************************************************************************************************
 Object type
@@ -171,12 +174,15 @@ cipherBlockFormatCipherNew(CipherBlockFormat *const this)
     }
     MEM_CONTEXT_TEMP_END();
 
-    // Decrypt raw since the format header has already been parsed
+    // Decrypt raw since the format header has already been parsed. Format >= 6 without a key id has a key check.
     MEM_CONTEXT_OBJ_BEGIN(this)
     {
         this->cipherBlock = cipherBlockNewP(
             cipherModeDecrypt, cipherSpecDupP(cipherSpec, .digestDefault = repoFormatDigest(this->format)),
-            .header = cipherBlockHeaderNone);
+            .header = cipherBlockHeaderNone,
+            .keyCheck =
+                this->format >= REPOSITORY_FORMAT_6 &&
+                this->header[CIPHER_BLOCK_FORMAT_HEADER_SIZE - 1] == CIPHER_BLOCK_FORMAT_MARKER_NONE);
     }
     MEM_CONTEXT_OBJ_END();
 
@@ -415,6 +421,43 @@ cipherBlockFormatResult(PackRead *const packRead)
     FUNCTION_TEST_RETURN(UINT, pckReadU32P(packRead));
 }
 
+/**********************************************************************************************************************************/
+FN_EXTERN String *
+cipherBlockFormatKeyId(const Buffer *const buffer)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(BUFFER, buffer);
+    FUNCTION_TEST_END();
+
+    ASSERT(buffer != NULL);
+
+    // A file too short to hold a header cannot have one
+    if (bufUsed(buffer) < CIPHER_BLOCK_FORMAT_HEADER_SIZE)
+        THROW(CryptoError, "cipher header missing");
+
+    const uint8_t *const header = bufPtrConst(buffer);
+    String *result = NULL;
+
+    // The key id follows the marker and its length byte
+    if (cipherBlockFormatHeaderRead(header) >= REPOSITORY_FORMAT_6 &&
+        header[CIPHER_BLOCK_FORMAT_HEADER_SIZE - 1] == CIPHER_BLOCK_FORMAT_MARKER_KEY)
+    {
+        if (bufUsed(buffer) < CIPHER_BLOCK_FORMAT_HEADER_SIZE + 1 ||
+            header[CIPHER_BLOCK_FORMAT_HEADER_SIZE] == 0 ||
+            bufUsed(buffer) < CIPHER_BLOCK_FORMAT_HEADER_SIZE + 1 + header[CIPHER_BLOCK_FORMAT_HEADER_SIZE])
+        {
+            THROW(FormatError, "invalid cipher header");
+        }
+
+        result = strNewZN((const char *)header + CIPHER_BLOCK_FORMAT_HEADER_SIZE + 1, header[CIPHER_BLOCK_FORMAT_HEADER_SIZE]);
+    }
+    // Else the file was encrypted with the default key
+    else
+        result = strDup(CIPHER_SPEC_MAP_ID_DEFAULT_STR);
+
+    FUNCTION_TEST_RETURN(STRING, result);
+}
+
 /***********************************************************************************************************************************
 Filter to write the header before the content. The header must be plaintext so this filter runs after the block cipher.
 ***********************************************************************************************************************************/
@@ -567,14 +610,15 @@ cipherBlockFormatFilterGroupWriteAdd(
 
     if (cipherSpecType(cipherSpec) != cipherTypeNone)
     {
-        // Format >= 6 writes the header in place of the magic and the content behind it is encrypted raw
+        // Format >= 6 writes the header in place of the magic and the content behind it is encrypted raw. Without a key id there is
+        // a key check.
         const bool header = format >= REPOSITORY_FORMAT_6;
 
         ioFilterGroupAdd(
             filterGroup,
             cipherBlockNewP(
                 cipherModeEncrypt, cipherSpecDupP(cipherSpec, .digestDefault = repoFormatDigest(format)),
-                .header = header ? cipherBlockHeaderNone : cipherBlockHeaderMagic));
+                .header = header ? cipherBlockHeaderNone : cipherBlockHeaderMagic, .keyCheck = header && param.keyId == NULL));
 
         // The filter is added after the block cipher so the plaintext header is placed before the cipher output
         if (header)
@@ -628,7 +672,7 @@ cipherBlockFormatFilterGroupReadAdd(IoFilterGroup *const filterGroup, const Ciph
         MEM_CONTEXT_TEMP_BEGIN()
         {
             CipherSpecMap *const cipherSpecMap = cipherSpecMapNew();
-            cipherSpecMapAdd(cipherSpecMap, CIPHER_SPEC_MAP_ID_DEFAULT_STR, cipherSpec);
+            cipherSpecMapAddP(cipherSpecMap, CIPHER_SPEC_MAP_ID_DEFAULT_STR, cipherSpec);
 
             ioFilterGroupAdd(filterGroup, cipherBlockFormatNewP(cipherSpecMap));
         }

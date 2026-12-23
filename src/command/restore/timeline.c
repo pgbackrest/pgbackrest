@@ -154,7 +154,7 @@ timelineLatest(const Storage *const storageRepo, const String *const archiveId, 
 STRING_STATIC(TIMELINE_CURRENT_STR,                                 "current");
 STRING_STATIC(TIMELINE_LATEST_STR,                                  "latest");
 
-FN_EXTERN void
+FN_EXTERN bool
 timelineVerify(
     const Storage *const storageRepo, const String *const archiveId, const unsigned int pgVersion,
     const unsigned int timelineBackup, const uint64_t lsnBackup, const String *timelineTargetStr, const unsigned int recoveryType,
@@ -176,6 +176,8 @@ timelineVerify(
     ASSERT(pgVersion != 0);
     ASSERT(timelineBackup > 0);
     ASSERT(lsnBackup > 0);
+
+    bool result = false;
 
     // If timeline target is not specified then set based on the default by PostgreSQL version. Force timeline to current when the
     // recovery type is immediate since no timeline switch will be needed but PostgreSQL will error if there is a problem with the
@@ -214,6 +216,8 @@ timelineVerify(
                     THROW_FMT(DbMismatchError, "invalid target timeline '%s'", strZ(timelineTargetStr));
                 }
                 TRY_END();
+
+                result = timelineTarget == timelineBackup;
             }
 
             // Only proceed if target timeline is not the backup timeline
@@ -288,5 +292,5 @@ timelineVerify(
         MEM_CONTEXT_TEMP_END();
     }
 
-    FUNCTION_LOG_RETURN_VOID();
+    FUNCTION_LOG_RETURN(BOOL, result);
 }

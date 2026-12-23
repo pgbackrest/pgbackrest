@@ -26,13 +26,14 @@ Command constants
 #define CFGCMD_SERVER_PING                                          "server-ping"
 #define CFGCMD_STANZA_CREATE                                        "stanza-create"
 #define CFGCMD_STANZA_DELETE                                        "stanza-delete"
+#define CFGCMD_STANZA_REKEY                                         "stanza-rekey"
 #define CFGCMD_STANZA_UPGRADE                                       "stanza-upgrade"
 #define CFGCMD_START                                                "start"
 #define CFGCMD_STOP                                                 "stop"
 #define CFGCMD_VERIFY                                               "verify"
 #define CFGCMD_VERSION                                              "version"
 
-#define CFG_COMMAND_TOTAL                                           22
+#define CFG_COMMAND_TOTAL                                           23
 
 /***********************************************************************************************************************************
 Option group constants
@@ -116,6 +117,7 @@ Option constants
 #define CFGOPT_REPO                                                 "repo"
 #define CFGOPT_REPO_TARGET_TIME                                     "repo-target-time"
 #define CFGOPT_REPORT                                               "report"
+#define CFGOPT_RESTORE_SYNC_METHOD                                  "restore-sync-method"
 #define CFGOPT_RESUME                                               "resume"
 #define CFGOPT_SCK_BLOCK                                            "sck-block"
 #define CFGOPT_SCK_KEEP_ALIVE                                       "sck-keep-alive"
@@ -147,7 +149,7 @@ Option constants
 #define CFGOPT_VERBOSE                                              "verbose"
 #define CFGOPT_VERSION                                              "version"
 
-#define CFG_OPTION_TOTAL                                            203
+#define CFG_OPTION_TOTAL                                            209
 
 /***********************************************************************************************************************************
 Option value constants
@@ -279,6 +281,13 @@ Option value constants
 #define CFGOPTVAL_PG_HOST_TYPE_TLS                                  STRID5("tls", 0x4d940)
 #define CFGOPTVAL_PG_HOST_TYPE_TLS_Z                                "tls"
 
+#define CFGOPTVAL_PG_IO_MODE_DEFAULT                                0
+#define CFGOPTVAL_PG_IO_MODE_DEFAULT_STRID                          STRID5S("default", 0, 0x5195098a42)
+#define CFGOPTVAL_PG_IO_MODE_DEFAULT_Z                              "default"
+#define CFGOPTVAL_PG_IO_MODE_DIRECT                                 1
+#define CFGOPTVAL_PG_IO_MODE_DIRECT_STRID                           STRID5S("direct", 1, 0x2832c9244)
+#define CFGOPTVAL_PG_IO_MODE_DIRECT_Z                               "direct"
+
 #define CFGOPTVAL_REMOTE_TYPE_PG                                    STRID5("pg", 0xf00)
 #define CFGOPTVAL_REMOTE_TYPE_PG_Z                                  "pg"
 #define CFGOPTVAL_REMOTE_TYPE_REPO                                  STRID5("repo", 0x7c0b20)
@@ -326,6 +335,13 @@ Option value constants
 #define CFGOPTVAL_REPO_HOST_TYPE_SSH_Z                              "ssh"
 #define CFGOPTVAL_REPO_HOST_TYPE_TLS                                STRID5("tls", 0x4d940)
 #define CFGOPTVAL_REPO_HOST_TYPE_TLS_Z                              "tls"
+
+#define CFGOPTVAL_REPO_IO_MODE_DEFAULT                              0
+#define CFGOPTVAL_REPO_IO_MODE_DEFAULT_STRID                        STRID5S("default", 0, 0x5195098a42)
+#define CFGOPTVAL_REPO_IO_MODE_DEFAULT_Z                            "default"
+#define CFGOPTVAL_REPO_IO_MODE_DIRECT                               1
+#define CFGOPTVAL_REPO_IO_MODE_DIRECT_STRID                         STRID5S("direct", 1, 0x2832c9244)
+#define CFGOPTVAL_REPO_IO_MODE_DIRECT_Z                             "direct"
 
 #define CFGOPTVAL_REPO_RETENTION_ARCHIVE_TYPE_DIFF                  STRID5("diff", 0x319240)
 #define CFGOPTVAL_REPO_RETENTION_ARCHIVE_TYPE_DIFF_Z                "diff"
@@ -392,6 +408,11 @@ Option value constants
 #define CFGOPTVAL_REPO_TYPE_S3_Z                                    "s3"
 #define CFGOPTVAL_REPO_TYPE_SFTP                                    STRID5("sftp", 0x850d30)
 #define CFGOPTVAL_REPO_TYPE_SFTP_Z                                  "sftp"
+
+#define CFGOPTVAL_RESTORE_SYNC_METHOD_FSYNC                         STRID5("fsync", 0x3766660)
+#define CFGOPTVAL_RESTORE_SYNC_METHOD_FSYNC_Z                       "fsync"
+#define CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS                        STRID5("syncfs", 0x2661bb330)
+#define CFGOPTVAL_RESTORE_SYNC_METHOD_SYNCFS_Z                      "syncfs"
 
 #define CFGOPTVAL_SORT_NONE                                         0
 #define CFGOPTVAL_SORT_NONE_STRID                                   STRID5S("none", 0, 0x2b9ee2)
@@ -467,6 +488,7 @@ typedef enum
     cfgCmdServerPing,
     cfgCmdStanzaCreate,
     cfgCmdStanzaDelete,
+    cfgCmdStanzaRekey,
     cfgCmdStanzaUpgrade,
     cfgCmdStart,
     cfgCmdStop,
@@ -562,6 +584,7 @@ typedef enum
     cfgOptPgHostPort,
     cfgOptPgHostType,
     cfgOptPgHostUser,
+    cfgOptPgIoMode,
     cfgOptPgLocal,
     cfgOptPgPath,
     cfgOptPgPort,
@@ -594,6 +617,7 @@ typedef enum
     cfgOptRepoBundleLimit,
     cfgOptRepoBundleSize,
     cfgOptRepoCipherPass,
+    cfgOptRepoCipherPassOld,
     cfgOptRepoCipherRotate,
     cfgOptRepoCipherType,
     cfgOptRepoFormat,
@@ -601,6 +625,7 @@ typedef enum
     cfgOptRepoGcsEndpoint,
     cfgOptRepoGcsKey,
     cfgOptRepoGcsKeyType,
+    cfgOptRepoGcsKmsKeyName,
     cfgOptRepoGcsUserProject,
     cfgOptRepoHardlink,
     cfgOptRepoHost,
@@ -615,6 +640,7 @@ typedef enum
     cfgOptRepoHostPort,
     cfgOptRepoHostType,
     cfgOptRepoHostUser,
+    cfgOptRepoIoMode,
     cfgOptRepoLocal,
     cfgOptRepoPath,
     cfgOptRepoRetentionArchive,
@@ -628,6 +654,7 @@ typedef enum
     cfgOptRepoS3Key,
     cfgOptRepoS3KeySecret,
     cfgOptRepoS3KeyType,
+    cfgOptRepoS3KmsContext,
     cfgOptRepoS3KmsKeyId,
     cfgOptRepoS3ProcessCmd,
     cfgOptRepoS3Region,
@@ -661,6 +688,7 @@ typedef enum
     cfgOptRepoTargetTime,
     cfgOptRepoType,
     cfgOptReport,
+    cfgOptRestoreSyncMethod,
     cfgOptResume,
     cfgOptSckBlock,
     cfgOptSckKeepAlive,

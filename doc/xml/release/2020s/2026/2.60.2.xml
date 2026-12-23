@@ -1,0 +1,164 @@
+<release date="2026-12-21" version="2.60.2" title="Archive Push and Expire Fixes">
+    <release-core-list>
+        <release-bug-list>
+            <release-item>
+                <commit subject="Continue async archive-push to healthy repos after a repo error.">
+                    <github-issue id="2926"/>
+                    <github-pull-request id="2927"/>
+                </commit>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="jorge.b"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="jorge.b"/>
+                </release-item-contributor-list>
+
+                <p>Fix async <cmd>archive-push</cmd> not pushing to healthy repositories after a repository error.</p>
+
+                <p>Since v2.59.0 the async process stopped after any error, including an error on only one of several repositories. Each run started again at the WAL that failed so the healthy repositories received no more WAL until the failed repository recovered. A repository that errors is now skipped for the rest of the run and WAL is pushed to the remaining repositories. WAL already in all remaining repositories is skipped and does not count against <setting>archive-push-batch-size</setting>. <postgres/> still receives the error and keeps the WAL in <path>pg_wal</path> until it has been pushed to all repositories.</p>
+            </release-item>
+
+            <release-item>
+                <commit subject="Fix restore with a numeric target timeline equal to the backup timeline.">
+                    <github-pull-request id="2935"/>
+                </commit>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="stefan.fercot"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>restore</cmd> when <br-option>target-timeline</br-option> is the timeline of the backup.</p>
+
+                <p><postgres/> requires a history file for a numeric <setting>recovery_target_timeline</setting> other than 1. <cmd>restore</cmd> did not check for the history file when the target timeline was the timeline of the backup. When the history file had been expired the restore succeeded but <postgres/> failed to start. A target timeline equal to the timeline of the backup is now set to <id>current</id>.</p>
+            </release-item>
+
+            <release-item>
+                <commit subject="Fix expire removing backup history manifests of current backups.">
+                    <github-pull-request id="2942"/>
+                </commit>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>expire</cmd> removing backup history manifests of unexpired backups.</p>
+
+                <p>Each <path>backup.history</path> year path older than the <br-option>repo-retention-history</br-option> limit was removed, including the manifests of backups that had not expired. The manifests of unexpired backups are now always kept.</p>
+            </release-item>
+
+            <release-item>
+                <github-pull-request id="2941"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix backup history expiration with multiple repositories.</p>
+
+                <p>When <cmd>expire</cmd> processed more than one repository, expired <path>backup.history</path> manifests were found by listing the first configured repository and then removed from each repository. Manifests that existed only on another repository were never removed by <br-option>repo-retention-history</br-option>.</p>
+            </release-item>
+
+            <release-item>
+                <github-issue id="2939"/>
+                <github-pull-request id="2940"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="mogadanielmk5"/>
+                    <release-item-contributor id="stefan.fercot"/>
+                    <release-item-reviewer id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>check</cmd> timeout after a concurrent WAL switch on <postgres/> &gt;= 17.</p>
+
+                <p><cmd>check</cmd> creates a restore point and then switches WAL to get the segment to wait for in the archive. When the WAL was switched between the two queries, e.g. by <setting>archive_timeout</setting>, the switch did nothing and <postgres/> &gt;= 17 returned the name of the current segment. That segment was still open so <cmd>check</cmd> failed with an archive timeout error even though archiving was working. <cmd>check</cmd> now waits for the prior segment in this case.</p>
+            </release-item>
+
+            <release-item>
+                <github-issue id="2934"/>
+                <github-pull-request id="2936"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="c0m4r"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix assertion in async <cmd>archive-push</cmd> and <cmd>archive-get</cmd> with multiple repositories.</p>
+
+                <p>The archive lock is acquired for each repository before the async process is started. When the lock for one repository was acquired but the lock for a later repository was held by another process, e.g. a prior async process that was still exiting, the first lock was not released and the next attempt failed with <code>lock on file '[stanza]-archive-[repo].lock' already held</code>. <postgres/> retried the command so no WAL was lost, but the assertion was written to the log. All locks are now released when any lock cannot be acquired.</p>
+            </release-item>
+
+            <release-item>
+                <commit subject="Fix protocol client session free after a protocol error.">
+                    <github-pull-request id="2948"/>
+                </commit>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="qinru.yao"/>
+                    <release-item-ideator id="stefan.fercot"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix protocol session cleanup after a protocol error.</p>
+
+                <p>When a request to a local or remote process failed, e.g. on an unexpected EOF or a timeout, cleanup of the session could fail with <code>client state is 'response' but expected 'idle'</code> and this error was reported in place of the original error. The session was also freed without being removed from the list of sessions and was accessed again when the connection was closed. The session is now removed from the list first and cleanup no longer uses a connection that has failed.</p>
+            </release-item>
+
+            <release-item>
+                <github-pull-request id="2949"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Fix possible block incremental offset overflow on 32-bit platforms.</p>
+
+                <p>The offset of a block was calculated with 32-bit arithmetic on 32-bit platforms and overflowed for files larger than 4GiB stored with block incremental. <cmd>restore</cmd> wrote blocks beyond 4GiB at the wrong offset in the file and then failed with a checksum error when the restored file was verified. The <cmd>manifest</cmd> command reported the same incorrect offsets. Files this large require a non-default relation segment size or a large file that is not a relation. 64-bit platforms were not affected.</p>
+            </release-item>
+        </release-bug-list>
+    </release-core-list>
+
+    <release-doc-list>
+        <release-improvement-list>
+            <release-item>
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Fix typos and grammar in the reference and user guide.</p>
+            </release-item>
+
+            <release-item>
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Update <postgres/> versions in the user guides.</p>
+
+                <p>The <proper>RHEL</proper> user guide now uses <postgres/> 15 and upgrades to 16. The <proper>Debian</proper> user guide now uses <postgres/> 18 and upgrades to 19.</p>
+            </release-item>
+        </release-improvement-list>
+
+        <release-development-list>
+            <release-item>
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                </release-item-contributor-list>
+
+                <p>Fix Debian package installs in the user guide.</p>
+            </release-item>
+        </release-development-list>
+    </release-doc-list>
+</release>

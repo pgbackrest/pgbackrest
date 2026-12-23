@@ -25,12 +25,13 @@ from common.xml import (
     xml_node_child,
     xml_node_child_add,
     xml_node_child_list,
+    xml_node_child_replace,
     xml_node_content_add,
     xml_node_field,
     xml_node_text_add,
 )
 from command.render.render import SECTION_ANCHOR, SECTION_ANCHOR_NO_INHERIT, DocRender
-from config.project import PROJECT_NAME
+from config.project import PROJECT_NAME, project_version_part
 
 # Where the git history is cached
 _FILE_HISTORY = "resource/git-history.cache"
@@ -39,6 +40,9 @@ _FILE_HISTORY = "resource/git-history.cache"
 # branch of the project repository, which CI fetches.
 _HISTORY_BRANCH_LOCAL = "refs/heads/integration"
 _HISTORY_BRANCH_LIST = (_HISTORY_BRANCH_LOCAL, "refs/remotes/upstream/integration")
+
+# Local branch the git history of a patch release ends at when it is related to HEAD, e.g. integration-2.60.1-ci
+_HISTORY_BRANCH_PATCH = "refs/heads/integration-%s-ci"
 
 # Subject of a commit that closed a release
 _RELEASE_SUBJECT_EXP = re.compile(r"^v[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]+)?: ")
@@ -114,19 +118,28 @@ def release_history_update(path_repo, path_doc):
     """Write the git history the release notes are checked against when the newest commit in it has changed.
 
     When the local or the upstream integration branch is related to HEAD the history ends at the newest commit of HEAD that is also
-    in that branch. The commits of a release branch are left out this way. Otherwise the history ends at HEAD. The result is true
-    when the local integration branch is related to HEAD. The body of a commit that closed a release is left out."""
+    in that branch. The commits of a release branch are left out this way. When PROJECT_VERSION_PATCH != 0 only the local
+    integration-x.y.z-ci branch of the patch release is tried. Otherwise the history ends at HEAD. The result is true when the local
+    branch is related to HEAD. The body of a commit that closed a release is left out."""
 
     path_history = os.path.join(path_doc, _FILE_HISTORY)
     head = None
     related = False
+    part = project_version_part(path_repo)
 
-    for branch in _HISTORY_BRANCH_LIST:
+    if part["PATCH"] == "0":
+        branch_local = _HISTORY_BRANCH_LOCAL
+        branch_list = _HISTORY_BRANCH_LIST
+    else:
+        branch_local = _HISTORY_BRANCH_PATCH % ("%s.%s.%s" % (part["MAJOR"], part["MINOR"], part["PATCH"]))
+        branch_list = (branch_local,)
+
+    for branch in branch_list:
         command = "git -C %s merge-base HEAD %s" % (path_repo, branch)
 
         if exec_status(command) == 0:
             head = exec_result(command, suppress_stderr=True)[1].strip()
-            related = branch == _HISTORY_BRANCH_LOCAL
+            related = branch == branch_local
             break
 
     if head is None:
@@ -144,12 +157,14 @@ def release_history_update(path_repo, path_doc):
     if os.path.isfile(path_history):
         history = json.loads(file_read(path_history))
 
-        if (
-            isinstance(history, dict)
-            and history["head"][0]["commit"] == head
-            and {version: tag_list[0]["commit"] for version, tag_list in history["tag"].items()} == tag_map
-        ):
-            return related
+        if isinstance(history, dict) and history["head"][0]["commit"] == head:
+            # The history of a tag is empty when the tag is in the history of HEAD
+            head_set = {commit["commit"] for commit in history["head"]}
+
+            if {version: tag_list[0]["commit"] if len(tag_list) > 0 else None for version, tag_list in history["tag"].items()} == {
+                version: None if commit in head_set else commit for version, commit in tag_map.items()
+            }:
+                return related
 
     # The history of a patch release is the commits of its tag that are not in the history of HEAD
     history = {
@@ -331,13 +346,23 @@ class _Release:
         )
 
     ################################################################################################################################
+    def _bug_fix_branch(self, version):
+        """Is this a bug fix release built on a branch that is not in the history of HEAD?
+
+        The history of the tag is empty when the release is in the history of HEAD, e.g. when HEAD is a later bug fix release built
+        on the same branch."""
+
+        return _VERSION_BUG_FIX_EXP.match(version) is not None and self.history_tag.get(version) != []
+
+    ################################################################################################################################
     def _commit_list(self, version, release_idx, release_all):
         """Every commit that belongs to a release, and whether the items of the release are checked against them.
 
         A bug fix release that is not the most recent was built on a branch of its own, so its commits are read from the history of
-        its tag. It is skipped when there is no history for its tag."""
+        its tag. It is skipped when there is no history for its tag. A bug fix release in the history of HEAD is read from the
+        history of HEAD."""
 
-        bug_fix = _VERSION_BUG_FIX_EXP.match(version) is not None and release_idx != 0
+        bug_fix = self._bug_fix_branch(version) and release_idx != 0
 
         if version < "2.01" or (bug_fix and version not in self.history_tag):
             return [], [], {}, False
@@ -355,14 +380,14 @@ class _Release:
 
         commit_begin = None if commit_begin is None else commit_begin["commit"]
 
-        # Skip back over bug fix releases, which were built on branches of their own. The tag history of a bug fix release ends
-        # at the release before it.
+        # Skip back over bug fix releases that were built on branches of their own. The tag history of a bug fix release ends at the
+        # release before it.
         last_idx = release_idx + 1
 
         while (
             not bug_fix
             and last_idx < len(release_all)
-            and _VERSION_BUG_FIX_EXP.match(xml_node_attribute(release_all[last_idx], "version", True))
+            and self._bug_fix_branch(xml_node_attribute(release_all[last_idx], "version", True))
         ):
             last_idx += 1
 
@@ -455,6 +480,50 @@ class _Release:
                 remaining_list.remove(commit["commit"])
 
         return result
+
+    ################################################################################################################################
+    def _commit_link_render(self, node, version, history_list):
+        """Replace each commit-link under a node with a link to the commit that has the subject it names.
+
+        history_list is the commits of the release and the commits before it. An id selects a commit by what its hash begins with
+        when more than one commit has the subject. A commit that is not found is an error unless the release is in development,
+        where the subject is rendered in quotes instead."""
+
+        # The children are taken first because replacing one removes it
+        for child in list(node):
+            if child.tag != "commit-link":
+                self._commit_link_render(child, version, history_list)
+                continue
+
+            subject = xml_node_attribute(child, "subject", True)
+            commit_id = xml_node_attribute(child, "id")
+            name = "subject '%s'" % subject if commit_id is None else "id '%s' subject '%s'" % (commit_id, subject)
+
+            commit_list = [
+                commit
+                for history in history_list
+                for commit in history
+                if commit["subject"] == subject and (commit_id is None or commit["commit"].startswith(commit_id))
+            ]
+
+            if len(commit_list) > 1:
+                raise ToolError(
+                    "release %s commit link %s found in commits %s"
+                    % (version, name, ", ".join(commit["commit"] for commit in commit_list))
+                )
+
+            replace = xml_document_new(child.tag)
+
+            if len(commit_list) == 0:
+                if not version.endswith("dev"):
+                    raise ToolError("unable to find release %s commit link %s" % (version, name))
+
+                xml_node_content_add(xml_node_add(replace, "quote"), subject)
+            else:
+                link = xml_node_add(replace, "link", {"url": _COMMIT_URL % commit_list[0]["commit"]})
+                xml_node_content_add(xml_node_add(link, "code"), commit_list[0]["commit"][:_COMMIT_SIZE])
+
+            xml_node_child_replace(node, child, replace)
 
     ################################################################################################################################
     @staticmethod
@@ -650,6 +719,9 @@ class _Release:
             dev = version.endswith("dev")
 
             commit_list, remaining_list, commit_map, check = self._commit_list(version, release_idx, release_all)
+
+            # The commits of the release and the commits before it
+            self._commit_link_render(release, version, (commit_list, self.history))
 
             # Where the release is listed, which is by how interesting it still is rather than by when it happened
             if dev:

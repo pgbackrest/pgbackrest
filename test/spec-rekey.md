@@ -6,7 +6,7 @@
 
 - Rotate the archive key, which is the only bulk-data key that never rotates today.
 - Give each backup set one key covering both its manifests and its data files, rotating with every full backup.
-- Rotate the user passphrase without touching bulk data, when the user asks for it. Later commit.
+- Rotate the user passphrase without touching bulk data, when the user asks for it.
 
 ## Current State (Format 5)
 
@@ -29,7 +29,7 @@
 - At format 6 the `cipher-pass` value in both info files holds every key the file is responsible for rather than the single key it holds today, as an object keyed by the key id.
 
 ```
-cipher-pass={"1":{"key":"afg...","digest":"sha256"}, ...}
+cipher-pass={"1":{"digest":"sha256","key":"afg...","time":1700000000}, ...}
 ```
 
 - The value is an object rather than the key on its own because the digest has to travel with each key. A flat `{"1":"afg..."}` would mean inferring the digest from the id, which is the inference the stored digest exists to avoid.
@@ -40,7 +40,7 @@ cipher-pass={"1":{"key":"afg...","digest":"sha256"}, ...}
 - The digest belongs to the entry rather than to the file. An id 0 key derives with SHA-1 and every format 6 key derives with SHA-256, so the scalar `cipher-digest` written by the format 6 infrastructure commit moves into the entries. This also survives a future format that changes the digest again, which a scalar would not.
 - Keys are held in memory as a new `CipherSpecMap` in `common/format`, keyed by the id, which is what `CipherBlockFormat` selects from and what the read path packs for the protocol. It lives beside the format rather than in `common/crypto` so the block cipher stays free of repository concepts.
 - `Info` holds a `CipherSpecMap` at every format. A format 5 file loads its single scalar key as the one entry, so only the loader and the saver branch on format and nothing above them does.
-- Neither info file carries a key id of its own, since both are encrypted with `repo-cipher-pass` and the map holds only the sub-keys for dependent files. Their header stays eight bytes with the `_` marker, so replacing those bytes with `Salted__` still hands the file to `openssl enc` for a user who wants to read it by hand. A format 6 info file needs `-md sha256` where format 5 needed `-md sha1`. WAL is not worth the same treatment: between the id in front and the key map there is no realistic manual path, and there never was much of one.
+- Neither info file carries a key id of its own, since both are encrypted with `repo-cipher-pass` and the map holds only the sub-keys for dependent files. Their header stays eight bytes with the `_` marker. A four byte key check precedes the salt, the first bytes of an HMAC-SHA256 of the salt with the derived key, so a wrong passphrase is a definite `CryptoError` before anything is decrypted rather than a padding error at flush or, about once in 256, random bytes that fail later as a parse or checksum error. To read a file by hand with `openssl enc`, replace the header and the key check, the first twelve bytes, with `Salted__`. A format 6 info file needs `-md sha256` where format 5 needed `-md sha1`. A file with a key id has no key check since the id selects a key from a map and a wrong key there is a bug rather than a configuration error. WAL is not worth the same treatment: between the id in front and the key map there is no realistic manual path, and there never was much of one.
 
 ## Backup Set Key
 
@@ -57,7 +57,7 @@ cipher-pass={"1":{"key":"afg...","digest":"sha256"}, ...}
 
 - `archive.info` holds a map of keys. One is current and encrypts new WAL; the rest are retained only so WAL already written can still be read.
 - Key ids are sequential from 1 and are never reused. Which one is current is recorded in `cipher-pass-current` beside the map rather than inferred, since the map is keyed by an opaque id and sorts as text, so the highest id is not the last entry once there are ten of them.
-- Only the most recent rotation is dated, in a `cipher-pass-rotate` key beside the map, as seconds since the epoch. Rotation compares the current key's age and nothing looks at when a retired key was made, so dating every entry would store what nothing reads.
+- Each archive key stores the time it was added, as seconds since the epoch, in a `time` value in its entry. Rotation compares the time of the current key and pruning compares the times of newer keys. The id 0 key kept by migration has no time. Backup set keys have no time since nothing reads it.
 - Rotation appends a key and makes it current. No existing file is rewritten and nothing else in the repository moves.
 
 ### Key id in the file
@@ -85,9 +85,20 @@ cipher-pass={"1":{"key":"afg...","digest":"sha256"}, ...}
 
 ## Key Pruning at Expire
 
-- Archive: a key is dropped once no WAL that references it remains. Expire already removes WAL, so it knows when the last file for a key is gone. The current key is never dropped.
-- Backup set: an entry serves exactly one set, so it is dropped when the last manifest of that set is removed, current or under `backup.history`. Expire performs both removals. The entry for the newest set is never dropped.
-- Both happen in expire's existing info file rewrites under the backup lock, so no additional locking is required.
+- Archive: a key is removed when a newer key was added at least 30 days before the oldest retained backup started and the key is older than every key that encrypts a retained history file. The current key is never removed.
+- The key id is only in the header of each WAL file, so finding the keys still in use by reading every retained file would be too expensive. Expire keeps WAL from the archive start of each retained backup onward, so all retained WAL was pushed after the oldest retained backup started. A push uses the key that was current when it loaded `archive.info` at the start of the push or async batch, so WAL pushed more than a push's duration after a newer key was added does not use an older key.
+- The 30 days cover a push that stalls, e.g. a process that is stopped or on a suspended host and resumes later, and clock differences between hosts. It is fixed rather than an option. A longer grace only keeps a key longer than needed, which costs bytes in `archive.info`, while a shorter one can lose WAL. With a rotation period of at least 15 days it keeps at most two or three extra keys.
+- Key times are compared with backup start times, which come from the clock of the PostgreSQL host. A rotation records the current time or the start time of the newest backup, whichever is later. Rotations and backups both take the backup lock, so no backup is running during a rotation and every backup newer than the newest one at the rotation started after it. A key is only removed when the oldest retained backup started after the rotation, whatever the clocks report. A wrong clock only shortens the margin for a stalled push, so losing WAL needs a stalled push and a wrong clock together. This relies on the backup lock, which has no common lock point when writers on several hosts reach the storage directly. Rotation never errors on a clock, so `stanza-rekey` cannot be blocked by one.
+- Expire keeps the history files of the timelines after the timeline of the oldest retained backup and all WAL on later timelines. A timeline that forked earlier and was archived to the same repo, e.g. by a restored test host that promoted, is newer than every retained backup and is kept indefinitely even though it was pushed long ago.
+- The history file is the first file archived on its timeline and later files on the timeline are encrypted with the same key or a newer one. Expire reads the header of each retained history file and keeps the oldest of those keys and every newer key, which covers the history files and the WAL on their timelines. There is one history file per timeline, so these reads are few and small. When the key id of a history file cannot be read, expire warns and keeps every key. Rotation still runs.
+- Removing timelines that no retained backup can reach would make every retained file newer than the oldest retained backup and remove the need to read history files. This is deferred.
+- Keys are only removed when expire has removed all WAL older than the oldest retained backup. They are not removed when archive retention is not set or not yet met, when `--archive-expire-before` is set, or when the retention backup of an archive id has no archive start.
+- Rotation frequency does not affect the rule. Scheduled rotation is limited to once per `repo-cipher-rotate`, which is at least 15 days. `stanza-rekey` and `stanza-upgrade` rotate on demand and are not limited.
+- Backup set: an entry serves exactly one set, so it is removed when no backup of that set is in `backup.info` and no manifest of that set is in `backup.history`. The id 0 key is removed when every one of those sets has a key of its own. The current key is the key of the most recent full backup and is never removed.
+- Backup paths are not checked. After expire the only backup path not in `backup.info` is the newest resumable or in-progress backup, which uses the current key or the key of a full backup in `backup.info`. A resumable manifest that cannot be read is removed by the next backup.
+- `backup.history` manifests are kept indefinitely unless `repo-retention-history` is set, so by default the key of every set with a history manifest is kept.
+- In dry-run mode, history paths and manifests that would be removed are skipped when finding the keys in use.
+- Archive keys are removed in expire's existing `archive.info` rewrite under the backup lock, so no additional locking is required. Backup set keys are removed in a second `backup.info` save under the same lock after the history is removed. An interrupted expire leaves only an unused key for the next run.
 
 ## Info File Write Coordination
 
@@ -96,10 +107,43 @@ cipher-pass={"1":{"key":"afg...","digest":"sha256"}, ...}
 - Backup used to resave `archive.info` at completion only to freshen its timestamp so object-store lifecycle settings do not remove it early. That resave moved to expire, which saves `archive.info` on every run that is not a dry run, so backup no longer writes `archive.info`. With `expire-auto` disabled the timestamp is freshened only when expire is run separately.
 - With directly-reached storage (object stores, shared NFS) and writers invoked from several hosts there is no common lock point. This predates this work and applies to backup and expire today. The documented practice remains to run backup and expire against a given repo from one place.
 
-## Later Commits
+## Passphrase Rekey
 
-- User passphrase rotation. `repo-cipher-pass` wraps only the info files, so rotating it rewrites four small objects (`backup.info`, `archive.info`, and their copies) and never touches bulk data. The plan is a config-first flow: set `repo-cipher-pass` to the new passphrase and `repo-cipher-pass-old` to the old one, then run a command that converges each info file. Every command retries an info file load with the old passphrase and warns when the fallback is used, so config can be updated across hosts non-atomically.
-- A `stanza-rekey` command to drive that convergence and to force an archive key rotation on demand. It is repo-only by design, with no cluster access, so keys can be rotated during incident response with the cluster down or unreachable. That is why it is not a flag on `stanza-upgrade`, which requires cluster access for `pgValidate()`.
+- `repo-cipher-pass` encrypts only `archive.info`, `backup.info`, and their copies. Every other file is encrypted with a key stored in one of them, so changing the passphrase rewrites four small files and never touches bulk data.
+- `repo-cipher-pass` always holds the new passphrase. A new secure, repo-indexed option `repo-cipher-pass-old` holds the previous one. Secure options cannot be given on the command line, so both come from the config file or the environment. The end state is the normal config, so finishing is removing `repo-cipher-pass-old`. A `-new` option would need a second config edit on every host to swap the values.
+- The procedure is: set `repo-cipher-pass` to the new passphrase and `repo-cipher-pass-old` to the old one on every host where `repo-cipher-pass` is configured, run `stanza-rekey` once, then remove `repo-cipher-pass-old` from those hosts. A host with no encryption settings gets both options from the repository host when the remote starts.
+
+### Fallback to the old passphrase
+
+- When `repo-cipher-pass-old` is set, an info file load that fails to decrypt or checksum with `repo-cipher-pass` is retried with `repo-cipher-pass-old`. A save uses the passphrase that decrypted the file and only `stanza-rekey` changes it, so `stanza-rekey` is the only cutover.
+- The retry is logged at debug level. The info load can run remotely, and a warning on stdout would corrupt the output of `info --output=json` and `repo-get`. Instead `check` warns while `repo-cipher-pass-old` is set. It loads the info files to report whether the stanza has been rekeyed, with a hint to run `stanza-rekey` and then remove the option or only to remove the option.
+- Without the fallback, archiving would have to be stopped on every host while the repository is rekeyed and the config is updated. A failing archive-push fills `pg_wal` and a failing archive-get stalls standbys.
+- The old spec is attached to the main spec by `cfgCipherSpecMainIdx()`, so the info file call sites are unchanged and only the info load retries.
+- A command that saves an info file with the fallback in effect keeps the old passphrase. Backup saves both info files on completion, so using the new passphrase here would lock out a host that has not been updated. Hosts can be updated at any pace and the config can be reverted any time before the rekey.
+- `stanza-upgrade` to format 6 before the rekey writes format 6 info files with the old passphrase, which `stanzaCipherPassCheck()` does not check. `stanza-rekey` replaces it and checks the new passphrase.
+- `stanza-upgrade` and `check` warn when `repo-cipher-pass` would fail `stanzaCipherPassCheck()` at the repository format, with a hint to change it with `stanza-rekey`. Rekeying during `stanza-upgrade` would need the same config change on every host as a rekey, so it saves one command and adds a second rekey path. Neither warns while `repo-cipher-pass-old` is set since `stanza-rekey` checks the new passphrase.
+- A full backup before the rekey stores its key in an info file encrypted with the old passphrase and the rekey does not replace that key. After an exposure the next full backup after the rekey replaces it.
+- `verify` reads the info files itself rather than through the info load, so it retries with the prior spec in `verifyInfoFile()` and reports a file read that way at detail level. When both reads fail it reports the error from `repo-cipher-pass`.
+- `repo-get` reads an info file directly and does not fall back. Until the stanza is rekeyed, it can read an info file only when `repo-cipher-pass` is the passphrase it was encrypted with.
+- Nothing helps a host that has only the old passphrase in `repo-cipher-pass` once the stanza is rekeyed: every command on it fails. The documented procedure is to set both options on every host where `repo-cipher-pass` is configured before running `stanza-rekey`.
+- `stanza-rekey` and `repo-cipher-pass-old` are internal until format 6 is released, like `repo-format` and `repo-cipher-rotate`.
+
+### stanza-rekey
+
+- Repo-only by design, with no cluster access, so the passphrase can be changed during incident response with the cluster down or unreachable. That is why it is not a flag on `stanza-upgrade`, which requires cluster access for `pgValidate()`.
+- Locks like `stanza-upgrade`: lock type all with the remote lock required.
+- Loads each info file with either passphrase and saves it and its copy with `repo-cipher-pass`, so running it again after a crash converges.
+- Checks the new passphrase like `stanza-create`: the documentation example prefix is rejected at every format and `cipherPassGenerated()` applies at format >= 6. The new passphrase must differ from the old one.
+- Rekeys at every format. Enabling encryption is a different operation, so unencrypted repositories are skipped.
+- Rekeys each encrypted repository with `repo-cipher-pass-old` set and rotates the archive key of each encrypted repository. `--repo` limits it to one. It errors when no repository is encrypted.
+- The format of `archive.info` decides the passphrase checks and whether the archive key can rotate. `stanza-upgrade` saves `archive.info` first, so it is never at a lower format than `backup.info`.
+
+### Key rotation on rekey
+
+- `stanza-rekey` always rotates the archive key: a new key is appended and made current, the same as the scheduled rotation at expire. Without `repo-cipher-pass-old` it only rotates the archive key. Each run adds one key, including a run that repeats after a crash.
+- At format 5 there is only one archive key, so rotation is skipped. A run without `repo-cipher-pass-old` has nothing to do and warns.
+- A backup set key rotates with the next full backup, since keys are found by the label of the full. The id 0 key of a migrated stanza cannot change without rewriting the manifests that use it and remains until they expire.
+- Retired keys stay in the maps so existing data stays readable. When the old passphrase and the repository were both exposed, rotation protects only data written afterwards.
 
 ## Documentation Plan
 

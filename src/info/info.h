@@ -34,8 +34,8 @@ Function types for loading and saving
 typedef bool InfoLoadCallback(void *data, unsigned int try);
 // {uncrustify_on}
 
-// Create an object from a read of an info file
-typedef void *InfoLoadFileNewCallback(IoRead *read, const CipherSpec *cipherSpec);
+// Create an object from a read of an info file. The prior parameter is true when the cipher spec is the prior cipher spec.
+typedef void *InfoLoadFileNewCallback(IoRead *read, const CipherSpec *cipherSpec, bool prior);
 
 typedef void InfoLoadNewCallback(void *data, const String *section, const String *key, JsonRead *value);
 typedef void InfoSaveCallback(void *data, const String *sectionNext, InfoSave *infoSaveData);
@@ -59,7 +59,7 @@ typedef struct InfoPub
     unsigned int format;                                            // Repository format the file was written with
     const String *backrestVersion;                                  // pgBackRest version
     CipherSpecMap *cipherSpecMap;                                   // Cipher keys for dependent files
-    time_t cipherRotateTime;                                        // Time of the last cipher key rotation
+    bool cipherPrior;                                               // Was the file decrypted with the prior cipher spec?
 } InfoPub;
 
 // Repository format
@@ -87,17 +87,23 @@ FN_EXTERN void infoCipherSpecMapSet(Info *this, const CipherSpecMap *cipherSpecM
 // Set a single cipher spec for dependent files under the default id. NULL means they are not encrypted.
 FN_EXTERN void infoCipherSpecSet(Info *this, const CipherSpec *cipherSpec);
 
-// Add a cipher key for dependent files under an id and make it current
-FN_EXTERN void infoCipherSpecAdd(Info *this, const String *id, const CipherSpec *cipherSpec);
+// Add a cipher key for dependent files under an id and make it current. The time the key was added is zero when not recorded.
+FN_EXTERN void infoCipherSpecAdd(Info *this, const String *id, const CipherSpec *cipherSpec, time_t time);
 
-// Time of the last cipher key rotation, zero when none
-FN_INLINE_ALWAYS time_t
-infoCipherRotateTime(const Info *const this)
+// Remove a cipher key for dependent files. The current key cannot be removed.
+FN_EXTERN void infoCipherSpecRemove(Info *this, const String *id);
+
+// Time of the last cipher key rotation, which is the time the current key was added, zero when none
+FN_EXTERN time_t infoCipherRotateTime(const Info *this);
+
+// Was the file decrypted with the prior cipher spec?
+FN_INLINE_ALWAYS bool
+infoCipherPrior(const Info *const this)
 {
-    return THIS_PUB(Info)->cipherRotateTime;
+    return THIS_PUB(Info)->cipherPrior;
 }
 
-FN_EXTERN void infoCipherRotateTimeSet(Info *this, time_t cipherRotateTime);
+FN_EXTERN void infoCipherPriorSet(Info *this, bool cipherPrior);
 
 // pgBackRest version
 FN_INLINE_ALWAYS const String *

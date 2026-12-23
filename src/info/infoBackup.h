@@ -111,6 +111,13 @@ infoBackupCipherSpec(const InfoBackup *const this)
     return infoPgCipherSpec(infoBackupPg(this));
 }
 
+// Cipher keys for backup set manifests
+FN_INLINE_ALWAYS const CipherSpecMap *
+infoBackupCipherSpecMap(const InfoBackup *const this)
+{
+    return infoCipherSpecMap(infoPgInfo(infoBackupPg(this)));
+}
+
 // Cipher spec for the manifest of a backup. A backup set created at format >= 6 has a manifest key of its own, stored by the label
 // of the full backup. Earlier backup sets use the shared key. Errors when there are keys but no key for the backup set and no
 // shared key.
@@ -124,6 +131,16 @@ infoBackupFormat(const InfoBackup *const this)
 }
 
 FN_EXTERN void infoBackupFormatSet(InfoBackup *this, unsigned int format);
+
+// Was the file decrypted with the prior cipher spec?
+FN_INLINE_ALWAYS bool
+infoBackupCipherPrior(const InfoBackup *const this)
+{
+    return infoCipherPrior(infoPgInfo(infoBackupPg(this)));
+}
+
+// Encrypt with the cipher spec on the next save and mark as updated
+FN_EXTERN void infoBackupCipherPriorClear(InfoBackup *this);
 
 // Return a structure of the backup data from a specific index
 FN_EXTERN InfoBackupData infoBackupData(const InfoBackup *this, unsigned int backupDataIdx);
@@ -156,6 +173,9 @@ Functions
 ***********************************************************************************************************************************/
 // Add the key of a new backup set by the label of its full backup
 FN_EXTERN void infoBackupCipherSpecAdd(InfoBackup *this, const String *backupLabel, const CipherSpec *cipherSpec);
+
+// Remove the key of a backup set. The current key cannot be removed.
+FN_EXTERN void infoBackupCipherRemove(InfoBackup *this, const String *id);
 
 // Add backup to the current list
 FN_EXTERN void infoBackupDataAdd(InfoBackup *this, const Manifest *manifest);
@@ -194,13 +214,8 @@ Helper functions
 // Load backup info
 FN_EXTERN InfoBackup *infoBackupLoadFile(const Storage *storage, const String *fileName, const CipherSpec *cipherSpec);
 
-// Load backup info and update it by adding valid backups from the repo or removing backups no longer in the repo
-FN_EXTERN InfoBackup *infoBackupLoadFileReconstruct(
-    const Storage *storage, const String *fileName, const CipherSpec *cipherSpec);
-
-// Save backup info
-FN_EXTERN void infoBackupSaveFile(
-    InfoBackup *infoBackup, const Storage *storage, const String *fileName, const CipherSpec *cipherSpec);
+// Update backup info by adding valid backups from the repo and removing backups no longer in the repo
+FN_EXTERN void infoBackupReconstruct(InfoBackup *infoBackup, const Storage *storage);
 
 /***********************************************************************************************************************************
 Macros for function logging

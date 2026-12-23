@@ -10,6 +10,7 @@ Command and Option Parse
 #include <unistd.h>
 
 #include "common/debug.h"
+#include "common/format/format.h"
 #include "common/io/bufferRead.h"
 #include "common/log.h"
 #include "common/macro.h"
@@ -142,6 +143,7 @@ typedef struct ParseRuleOption
     bool group : 1;                                                 // In a group?
     unsigned int groupId : 1;                                       // Id if in a group
     bool deprecateMatch : 1;                                        // Does a deprecated name exactly match the option name?
+    unsigned int format : 2;                                        // Minimum repository format - REPOSITORY_FORMAT_5
     unsigned int packSize : 7;                                      // Size of optional data in pack format
     uint32_t commandRoleValid[CFG_COMMAND_ROLE_TOTAL];              // Valid for the command role?
 
@@ -216,6 +218,9 @@ typedef enum
 #define PARSE_RULE_OPTION_DEPRECATE_MATCH(deprecateMatchParam)                                                                     \
     .deprecateMatch = deprecateMatchParam
 
+#define PARSE_RULE_OPTION_FORMAT(formatParam)                                                                                      \
+    .format = formatParam - REPOSITORY_FORMAT_5
+
 #define PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_LIST(...)                                                                        \
     .commandRoleValid[cfgCmdRoleMain] = 0 __VA_ARGS__
 
@@ -230,6 +235,47 @@ typedef enum
 
 #define PARSE_RULE_OPTION_COMMAND(commandParam)                                                                                    \
     | (1 << cfgCmd##commandParam)
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_ALL(roleParam)                                                                   \
+    .commandRoleValid[cfgCmdRoleMain] = parseRuleCommandRoleAll##roleParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_ASYNC_VALID_ALL(roleParam)                                                                  \
+    .commandRoleValid[cfgCmdRoleAsync] = parseRuleCommandRoleAll##roleParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_LOCAL_VALID_ALL(roleParam)                                                                  \
+    .commandRoleValid[cfgCmdRoleLocal] = parseRuleCommandRoleAll##roleParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_REMOTE_VALID_ALL(roleParam)                                                                 \
+    .commandRoleValid[cfgCmdRoleRemote] = parseRuleCommandRoleAll##roleParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_ALL_EXCEPT(roleParam, ...)                                                       \
+    .commandRoleValid[cfgCmdRoleMain] = parseRuleCommandRoleAll##roleParam & ~(0 __VA_ARGS__)
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_ASYNC_VALID_ALL_EXCEPT(roleParam, ...)                                                      \
+    .commandRoleValid[cfgCmdRoleAsync] = parseRuleCommandRoleAll##roleParam & ~(0 __VA_ARGS__)
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_LOCAL_VALID_ALL_EXCEPT(roleParam, ...)                                                      \
+    .commandRoleValid[cfgCmdRoleLocal] = parseRuleCommandRoleAll##roleParam & ~(0 __VA_ARGS__)
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_REMOTE_VALID_ALL_EXCEPT(roleParam, ...)                                                     \
+    .commandRoleValid[cfgCmdRoleRemote] = parseRuleCommandRoleAll##roleParam & ~(0 __VA_ARGS__)
+
+// Bit set when a command role valid list is the list of the option in the remaining bits
+#define PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT                    ((uint32_t)1 << 31)
+
+static_assert(CFG_COMMAND_TOTAL <= 31, "commands must fit in the bits below the option reference bit");
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_MAIN_VALID_OPT(optionParam)                                                                 \
+    .commandRoleValid[cfgCmdRoleMain] = PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT | cfgOpt##optionParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_ASYNC_VALID_OPT(optionParam)                                                                \
+    .commandRoleValid[cfgCmdRoleAsync] = PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT | cfgOpt##optionParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_LOCAL_VALID_OPT(optionParam)                                                                \
+    .commandRoleValid[cfgCmdRoleLocal] = PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT | cfgOpt##optionParam
+
+#define PARSE_RULE_OPTION_COMMAND_ROLE_REMOTE_VALID_OPT(optionParam)                                                               \
+    .commandRoleValid[cfgCmdRoleRemote] = PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT | cfgOpt##optionParam
 
 #define PARSE_RULE_STRPUB(value)                                    {.buffer = (const char *)value, .size = sizeof(value) - 1}
 
@@ -1415,6 +1461,21 @@ cfgParseOptionGroupId(const ConfigOption optionId)
 }
 
 /**********************************************************************************************************************************/
+FN_EXTERN unsigned int
+cfgParseOptionFormat(const ConfigOption optionId)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(ENUM, optionId);
+    FUNCTION_TEST_END();
+
+    ASSERT(optionId < CFG_OPTION_TOTAL);
+
+    const unsigned int format = parseRuleOption[optionId].format;
+
+    FUNCTION_TEST_RETURN(UINT, format == 0 ? 0 : format + REPOSITORY_FORMAT_5);
+}
+
+/**********************************************************************************************************************************/
 FN_EXTERN bool
 cfgParseOptionSecure(const ConfigOption optionId)
 {
@@ -1453,7 +1514,17 @@ cfgParseOptionValid(const ConfigCommand commandId, const ConfigCommandRole comma
     ASSERT(commandId < CFG_COMMAND_TOTAL);
     ASSERT(optionId < CFG_OPTION_TOTAL);
 
-    FUNCTION_TEST_RETURN(BOOL, parseRuleOption[optionId].commandRoleValid[commandRoleId] & ((uint32_t)1 << commandId));
+    uint32_t commandRoleValid = parseRuleOption[optionId].commandRoleValid[commandRoleId];
+
+    // Get the list from the option it references
+    if (commandRoleValid & PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT)
+    {
+        commandRoleValid =
+            parseRuleOption[commandRoleValid & ~PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT].commandRoleValid[commandRoleId];
+        ASSERT(!(commandRoleValid & PARSE_RULE_OPTION_COMMAND_ROLE_VALID_OPT));
+    }
+
+    FUNCTION_TEST_RETURN(BOOL, commandRoleValid & ((uint32_t)1 << commandId));
 }
 
 /***********************************************************************************************************************************
@@ -1694,6 +1765,165 @@ cfgParseOptionValueCondition(
     }
 
     FUNCTION_TEST_RETURN(BOOL, more);
+}
+
+// Helper to parse options from ini data
+static void
+cfgParseOptionIni(
+    const Ini *const ini, const ConfigCommand commandId, const ConfigCommandRole commandRoleId, ParseOption *const parseOptionList)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(INI, ini);
+        FUNCTION_TEST_PARAM(ENUM, commandId);
+        FUNCTION_TEST_PARAM(ENUM, commandRoleId);
+        FUNCTION_TEST_PARAM_P(PARSE_OPTION, parseOptionList);
+    FUNCTION_TEST_END();
+
+    FUNCTION_AUDIT_HELPER();
+
+    // Get the stanza name
+    String *stanza = NULL;
+
+    if (parseOptionList[cfgOptStanza].indexList != NULL)
+        stanza = strLstGet(parseOptionList[cfgOptStanza].indexList[0].valueList, 0);
+
+    // Build list of sections to search for options
+    StringList *const sectionList = strLstNew();
+
+    if (stanza != NULL)
+    {
+        strLstAddFmt(sectionList, "%s:%s", strZ(stanza), cfgParseCommandName(commandId));
+        strLstAdd(sectionList, stanza);
+    }
+
+    strLstAddFmt(sectionList, CFGDEF_SECTION_GLOBAL ":%s", cfgParseCommandName(commandId));
+    strLstAddZ(sectionList, CFGDEF_SECTION_GLOBAL);
+
+    // Loop through sections to search for options
+    for (unsigned int sectionIdx = 0; sectionIdx < strLstSize(sectionList); sectionIdx++)
+    {
+        const String *const section = strLstGet(sectionList, sectionIdx);
+        const StringList *const keyList = iniSectionKeyList(ini, section);
+        KeyValue *const optionFound = kvNew();
+
+        // Loop through keys to search for options
+        for (unsigned int keyIdx = 0; keyIdx < strLstSize(keyList); keyIdx++)
+        {
+            String *const key = strLstGet(keyList, keyIdx);
+
+            // Find the optionName in the main list
+            const CfgParseOptionResult option = cfgParseOptionP(key);
+            const ParseRuleOption *const ruleOption = &parseRuleOption[option.id];
+
+            // Warn if the option not found
+            if (!option.found)
+            {
+                LOG_WARN_FMT("configuration file contains invalid option '%s'", strZ(key));
+                continue;
+            }
+            // Warn if negate option found in config
+            else if (option.negate)
+            {
+                LOG_WARN_FMT("configuration file contains negate option '%s'", strZ(key));
+                continue;
+            }
+            // Warn if reset option found in config
+            else if (option.reset)
+            {
+                LOG_WARN_FMT("configuration file contains reset option '%s'", strZ(key));
+                continue;
+            }
+
+            // Warn if this option should be command-line only
+            if (ruleOption->section == cfgSectionCommandLine)
+            {
+                LOG_WARN_FMT("configuration file contains command-line only option '%s'", strZ(key));
+                continue;
+            }
+
+            // Make sure this option does not appear in the same section with an alternate name
+            const Variant *const optionFoundKey = VARUINT64(option.id * CFG_OPTION_KEY_MAX + option.keyIdx);
+            const Variant *const optionFoundName = kvGet(optionFound, optionFoundKey);
+
+            if (optionFoundName != NULL)
+            {
+                THROW_FMT(
+                    OptionInvalidError, "configuration file contains duplicate options ('%s', '%s') in section '[%s]'",
+                    strZ(key), strZ(varStr(optionFoundName)), strZ(section));
+            }
+            else
+                kvPut(optionFound, optionFoundKey, VARSTR(key));
+
+            // Continue if the option is not valid for this command
+            if (!cfgParseOptionValid(commandId, commandRoleId, option.id))
+            {
+                // Warn if it is in a command section
+                if (sectionIdx % 2 == 0)
+                    LOG_WARN_FMT("configuration file contains option '%s' invalid for section '%s'", strZ(key), strZ(section));
+
+                continue;
+            }
+
+            // Continue if stanza option is in a global section
+            if (ruleOption->section == cfgSectionStanza &&
+                (strEqZ(section, CFGDEF_SECTION_GLOBAL) || strBeginsWithZ(section, CFGDEF_SECTION_GLOBAL ":")))
+            {
+                LOG_WARN_FMT(
+                    "configuration file contains stanza-only option '%s' in global section '%s'", strZ(key), strZ(section));
+                continue;
+            }
+
+            // Continue if this option has already been found in another section or command-line/environment
+            ParseOptionValue *const optionValue = parseOptionIdxValue(parseOptionList, option.id, option.keyIdx);
+
+            if (optionValue->found)
+                continue;
+
+            optionValue->found = true;
+            optionValue->source = cfgSourceConfig;
+
+            // Process list
+            if (iniSectionKeyIsList(ini, section, key))
+            {
+                // Error if the option cannot be specified multiple times
+                if (!option.multi)
+                {
+                    THROW_FMT(
+                        OptionInvalidError, "option '%s' cannot be set multiple times",
+                        cfgParseOptionKeyIdxName(option.id, option.keyIdx));
+                }
+
+                optionValue->valueList = iniGetList(ini, section, key);
+            }
+            else
+            {
+                // Get the option value
+                const String *const value = iniGet(ini, section, key);
+
+                if (strSize(value) == 0)
+                {
+                    THROW_FMT(
+                        OptionInvalidValueError, "section '%s', key '%s' must have a value", strZ(section), strZ(key));
+                }
+
+                if (cfgParseOptionType(option.id) == cfgOptTypeBoolean)
+                {
+                    if (strEqZ(value, "n"))
+                        optionValue->negate = true;
+                    else if (!strEqZ(value, "y"))
+                        THROW_FMT(OptionInvalidValueError, "boolean option '%s' must be 'y' or 'n'", strZ(key));
+                }
+                // Else add the string value
+                else
+                {
+                    optionValue->valueList = strLstNew();
+                    strLstAdd(optionValue->valueList, value);
+                }
+            }
+        }
+    }
+
+    FUNCTION_TEST_RETURN_VOID();
 }
 
 FN_EXTERN void
@@ -2116,152 +2346,7 @@ cfgParse(const Storage *const storage, const unsigned int argListSize, const cha
         }
 
         if (configParseLocal.ini != NULL)
-        {
-            // Get the stanza name
-            String *stanza = NULL;
-
-            if (parseOptionList[cfgOptStanza].indexList != NULL)
-                stanza = strLstGet(parseOptionList[cfgOptStanza].indexList[0].valueList, 0);
-
-            // Build list of sections to search for options
-            StringList *const sectionList = strLstNew();
-
-            if (stanza != NULL)
-            {
-                strLstAddFmt(sectionList, "%s:%s", strZ(stanza), cfgParseCommandName(config->command));
-                strLstAdd(sectionList, stanza);
-            }
-
-            strLstAddFmt(sectionList, CFGDEF_SECTION_GLOBAL ":%s", cfgParseCommandName(config->command));
-            strLstAddZ(sectionList, CFGDEF_SECTION_GLOBAL);
-
-            // Loop through sections to search for options
-            for (unsigned int sectionIdx = 0; sectionIdx < strLstSize(sectionList); sectionIdx++)
-            {
-                const String *const section = strLstGet(sectionList, sectionIdx);
-                const StringList *const keyList = iniSectionKeyList(configParseLocal.ini, section);
-                KeyValue *const optionFound = kvNew();
-
-                // Loop through keys to search for options
-                for (unsigned int keyIdx = 0; keyIdx < strLstSize(keyList); keyIdx++)
-                {
-                    String *const key = strLstGet(keyList, keyIdx);
-
-                    // Find the optionName in the main list
-                    const CfgParseOptionResult option = cfgParseOptionP(key);
-                    const ParseRuleOption *const ruleOption = &parseRuleOption[option.id];
-
-                    // Warn if the option not found
-                    if (!option.found)
-                    {
-                        LOG_WARN_FMT("configuration file contains invalid option '%s'", strZ(key));
-                        continue;
-                    }
-                    // Warn if negate option found in config
-                    else if (option.negate)
-                    {
-                        LOG_WARN_FMT("configuration file contains negate option '%s'", strZ(key));
-                        continue;
-                    }
-                    // Warn if reset option found in config
-                    else if (option.reset)
-                    {
-                        LOG_WARN_FMT("configuration file contains reset option '%s'", strZ(key));
-                        continue;
-                    }
-
-                    // Warn if this option should be command-line only
-                    if (ruleOption->section == cfgSectionCommandLine)
-                    {
-                        LOG_WARN_FMT("configuration file contains command-line only option '%s'", strZ(key));
-                        continue;
-                    }
-
-                    // Make sure this option does not appear in the same section with an alternate name
-                    const Variant *const optionFoundKey = VARUINT64(option.id * CFG_OPTION_KEY_MAX + option.keyIdx);
-                    const Variant *const optionFoundName = kvGet(optionFound, optionFoundKey);
-
-                    if (optionFoundName != NULL)
-                    {
-                        THROW_FMT(
-                            OptionInvalidError, "configuration file contains duplicate options ('%s', '%s') in section '[%s]'",
-                            strZ(key), strZ(varStr(optionFoundName)), strZ(section));
-                    }
-                    else
-                        kvPut(optionFound, optionFoundKey, VARSTR(key));
-
-                    // Continue if the option is not valid for this command
-                    if (!cfgParseOptionValid(config->command, config->commandRole, option.id))
-                    {
-                        // Warn if it is in a command section
-                        if (sectionIdx % 2 == 0)
-                        {
-                            LOG_WARN_FMT(
-                                "configuration file contains option '%s' invalid for section '%s'", strZ(key), strZ(section));
-                        }
-
-                        continue;
-                    }
-
-                    // Continue if stanza option is in a global section
-                    if (ruleOption->section == cfgSectionStanza &&
-                        (strEqZ(section, CFGDEF_SECTION_GLOBAL) || strBeginsWithZ(section, CFGDEF_SECTION_GLOBAL ":")))
-                    {
-                        LOG_WARN_FMT(
-                            "configuration file contains stanza-only option '%s' in global section '%s'", strZ(key), strZ(section));
-                        continue;
-                    }
-
-                    // Continue if this option has already been found in another section or command-line/environment
-                    ParseOptionValue *const optionValue = parseOptionIdxValue(parseOptionList, option.id, option.keyIdx);
-
-                    if (optionValue->found)
-                        continue;
-
-                    optionValue->found = true;
-                    optionValue->source = cfgSourceConfig;
-
-                    // Process list
-                    if (iniSectionKeyIsList(configParseLocal.ini, section, key))
-                    {
-                        // Error if the option cannot be specified multiple times
-                        if (!option.multi)
-                        {
-                            THROW_FMT(
-                                OptionInvalidError, "option '%s' cannot be set multiple times",
-                                cfgParseOptionKeyIdxName(option.id, option.keyIdx));
-                        }
-
-                        optionValue->valueList = iniGetList(configParseLocal.ini, section, key);
-                    }
-                    else
-                    {
-                        // Get the option value
-                        const String *const value = iniGet(configParseLocal.ini, section, key);
-
-                        if (strSize(value) == 0)
-                        {
-                            THROW_FMT(
-                                OptionInvalidValueError, "section '%s', key '%s' must have a value", strZ(section), strZ(key));
-                        }
-
-                        if (cfgParseOptionType(option.id) == cfgOptTypeBoolean)
-                        {
-                            if (strEqZ(value, "n"))
-                                optionValue->negate = true;
-                            else if (!strEqZ(value, "y"))
-                                THROW_FMT(OptionInvalidValueError, "boolean option '%s' must be 'y' or 'n'", strZ(key));
-                        }
-                        // Else add the string value
-                        else
-                        {
-                            optionValue->valueList = strLstNew();
-                            strLstAdd(optionValue->valueList, value);
-                        }
-                    }
-                }
-            }
-        }
+            cfgParseOptionIni(configParseLocal.ini, config->command, config->commandRole, parseOptionList);
 
         // Phase 4: create the config and resolve indexed options for each group
         // -------------------------------------------------------------------------------------------------------------------------
@@ -2282,6 +2367,7 @@ cfgParse(const Storage *const storage, const unsigned int argListSize, const cha
                 config->option[optionId].dataType = cfgParseOptionDataType(optionId);
                 config->option[optionId].group = ruleOption->group;
                 config->option[optionId].groupId = ruleOption->groupId;
+                config->option[optionId].format = cfgParseOptionFormat(optionId);
             }
             else
             {
