@@ -150,16 +150,17 @@ cmdLockOwn(void)
 
 /**********************************************************************************************************************************/
 FN_EXTERN void
-cmdLockWrite(const LockWriteParam param)
+cmdLockWrite(const unsigned int repoIdx, const LockWriteParam param)
 {
     FUNCTION_LOG_BEGIN(logLevelTrace);
+        FUNCTION_LOG_PARAM(UINT, repoIdx);
         FUNCTION_LOG_PARAM(VARIANT, param.percentComplete);
         FUNCTION_LOG_PARAM(VARIANT, param.sizeComplete);
         FUNCTION_LOG_PARAM(VARIANT, param.size);
     FUNCTION_LOG_END();
 
     String *const lockFileName = cmdLockFileName(
-        cfgOptionStr(cfgOptStanza), cfgLockType(), cfgOptionGroupIdxToKey(cfgOptGrpRepo, cfgOptionGroupIdxDefault(cfgOptGrpRepo)));
+        cfgOptionStr(cfgOptStanza), cfgLockType(), cfgOptionGroupIdxToKey(cfgOptGrpRepo, repoIdx));
 
     lockWrite(lockFileName, param);
     strFree(lockFileName);
