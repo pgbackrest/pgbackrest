@@ -339,6 +339,9 @@
                 <commit subject="Add OpenSSF Security Insights file and security CI checks.">
                     <github-pull-request id="2886"/>
                 </commit>
+                <commit subject="Add repository access policy and recommend repository encryption.">
+                    <github-pull-request id="2960"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>
@@ -349,6 +352,8 @@
                 <p>Add a security policy.</p>
 
                 <p><file>SECURITY.md</file> describes how to report vulnerabilities privately using <proper>GitHub</proper> private vulnerability reporting or <id>security@pgbackrest.org</id>. The <proper>OpenSSF Security Insights</proper> file describes the project administrators, the release process, and the security tools run in CI and before release.</p>
+
+                <p>The policy also defines repository access. Users with write access to a repository are trusted and problems caused by modified repository files are fixed as bugs but not treated as vulnerabilities. The user guide now recommends repository encryption and keeping a copy of the passphrase.</p>
             </release-item>
         </release-feature-list>
     </release-doc-list>
