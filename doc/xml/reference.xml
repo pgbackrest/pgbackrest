@@ -281,7 +281,7 @@
                         <text>
                             <p>Command (and optional arguments) to execute for retrieving configuration options, e.g. from a secret manager. The first list entry is the command and the remaining entries are passed as parameters.</p>
 
-                            <p>The command must output options to <id>stdout</id> in the same format as the configuration file, including sections. Options set on the command-line, in the environment, or in the configuration file override options output by the command. If the command exits with a non-zero status then <backrest/> will error.</p>
+                            <p>The command must output options to <id>stdout</id> in the same format as the configuration file, including sections. Options set on the command-line, in the environment, or in the configuration file override options output by the command. This applies regardless of section, e.g. an option in the <id>[global]</id> section of the configuration file overrides the same option in a stanza section of the command output. If the command exits with a non-zero status then <backrest/> will error.</p>
 
                             <p>The command is executed by each <backrest/> process, including the processes started by <br-option>process-max</br-option> and each <cmd>archive-push</cmd> and <cmd>archive-get</cmd>. The option is not passed to remote hosts. Secure options, e.g. <br-option>repo1-s3-key-secret</br-option>, are also not passed to remote hosts so the option must be configured on each host where secure options are required.</p>
                         </text>
