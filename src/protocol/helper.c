@@ -493,6 +493,9 @@ protocolRemoteParam(const ProtocolStorageType protocolStorageType, const unsigne
             cfgOptionIdxSource(optConfigPath, hostIdx) != cfgSourceDefault ?
                 VARSTR(cfgOptionIdxStr(optConfigPath, hostIdx)) : NULL);
 
+        // Remove config-cmd
+        kvPut(optionReplace, VARSTRDEF(CFGOPT_CONFIG_CMD), NULL);
+
         // Update/remove repo/pg options that are sent to the remote
         for (ConfigOption optionId = 0; optionId < CFG_OPTION_TOTAL; optionId++)
         {

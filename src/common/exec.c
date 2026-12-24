@@ -403,10 +403,11 @@ execOpen(Exec *const this)
 
 /**********************************************************************************************************************************/
 FN_EXTERN String *
-execOne(const StringList *const list)
+execOne(const StringList *const list, const ExecOneParam param)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
         FUNCTION_LOG_PARAM(STRING_LIST, list);
+        FUNCTION_LOG_PARAM(BOOL, param.secure);
     FUNCTION_LOG_END();
 
     ASSERT(list != NULL);
@@ -437,7 +438,14 @@ execOne(const StringList *const list)
         if (WIFEXITED(processStatus))
         {
             if (WEXITSTATUS(processStatus) != 0)
-                execCheckStatusError(exec, processStatus, strTrim(output));
+            {
+                execCheckStatusError(
+                    exec, processStatus,
+                    strTrim(
+                        param.secure ?
+                            strNewBuf(ioReadBuf(ioFdReadNewOpen(strNewFmt("%s error", strZ(exec->name)), exec->fdError, 0))) :
+                            output));
+            }
         }
         // Else if the process did not exit normally then it must have been a signal
         else

@@ -808,6 +808,11 @@ option:
       async: {}
       main: {}
 
+  config-cmd:
+    section: global
+    type: list
+    required: false
+
   delta:
     section: global
     type: boolean

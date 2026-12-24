@@ -10,6 +10,7 @@ Command and Option Parse
 #include <unistd.h>
 
 #include "common/debug.h"
+#include "common/exec.h"
 #include "common/format/format.h"
 #include "common/io/bufferRead.h"
 #include "common/log.h"
@@ -350,6 +351,7 @@ Struct to hold options parsed from the command line
 typedef struct ParseOptionValue
 {
     bool found : 1;                                                 // Was the option found?
+    bool file : 1;                                                  // Was the option found in the config file?
     bool negate : 1;                                                // Was the option negated on the command line?
     bool reset : 1;                                                 // Was the option reset on the command line?
     unsigned int source : 2;                                        // Where was the option found?
@@ -1770,16 +1772,21 @@ cfgParseOptionValueCondition(
 // Helper to parse options from ini data
 static void
 cfgParseOptionIni(
-    const Ini *const ini, const ConfigCommand commandId, const ConfigCommandRole commandRoleId, ParseOption *const parseOptionList)
+    const Ini *const ini, const bool cmd, const ConfigCommand commandId, const ConfigCommandRole commandRoleId,
+    ParseOption *const parseOptionList)
 {
     FUNCTION_TEST_BEGIN();
         FUNCTION_TEST_PARAM(INI, ini);
+        FUNCTION_TEST_PARAM(BOOL, cmd);                             // Is the ini data config-cmd output?
         FUNCTION_TEST_PARAM(ENUM, commandId);
         FUNCTION_TEST_PARAM(ENUM, commandRoleId);
         FUNCTION_TEST_PARAM_P(PARSE_OPTION, parseOptionList);
     FUNCTION_TEST_END();
 
     FUNCTION_AUDIT_HELPER();
+
+    // Ini source for messages
+    const char *const source = cmd ? "configuration command output" : "configuration file";
 
     // Get the stanza name
     String *stanza = NULL;
@@ -1818,26 +1825,33 @@ cfgParseOptionIni(
             // Warn if the option not found
             if (!option.found)
             {
-                LOG_WARN_FMT("configuration file contains invalid option '%s'", strZ(key));
+                LOG_WARN_FMT("%s contains invalid option '%s'", source, strZ(key));
                 continue;
             }
             // Warn if negate option found in config
             else if (option.negate)
             {
-                LOG_WARN_FMT("configuration file contains negate option '%s'", strZ(key));
+                LOG_WARN_FMT("%s contains negate option '%s'", source, strZ(key));
                 continue;
             }
             // Warn if reset option found in config
             else if (option.reset)
             {
-                LOG_WARN_FMT("configuration file contains reset option '%s'", strZ(key));
+                LOG_WARN_FMT("%s contains reset option '%s'", source, strZ(key));
                 continue;
             }
 
             // Warn if this option should be command-line only
             if (ruleOption->section == cfgSectionCommandLine)
             {
-                LOG_WARN_FMT("configuration file contains command-line only option '%s'", strZ(key));
+                LOG_WARN_FMT("%s contains command-line only option '%s'", source, strZ(key));
+                continue;
+            }
+
+            // Warn if config-cmd found in config-cmd output
+            if (cmd && option.id == cfgOptConfigCmd)
+            {
+                LOG_WARN_FMT("%s contains invalid option '%s'", source, strZ(key));
                 continue;
             }
 
@@ -1848,8 +1862,8 @@ cfgParseOptionIni(
             if (optionFoundName != NULL)
             {
                 THROW_FMT(
-                    OptionInvalidError, "configuration file contains duplicate options ('%s', '%s') in section '[%s]'",
-                    strZ(key), strZ(varStr(optionFoundName)), strZ(section));
+                    OptionInvalidError, "%s contains duplicate options ('%s', '%s') in section '[%s]'", source, strZ(key),
+                    strZ(varStr(optionFoundName)), strZ(section));
             }
             else
                 kvPut(optionFound, optionFoundKey, VARSTR(key));
@@ -1859,7 +1873,7 @@ cfgParseOptionIni(
             {
                 // Warn if it is in a command section
                 if (sectionIdx % 2 == 0)
-                    LOG_WARN_FMT("configuration file contains option '%s' invalid for section '%s'", strZ(key), strZ(section));
+                    LOG_WARN_FMT("%s contains option '%s' invalid for section '%s'", source, strZ(key), strZ(section));
 
                 continue;
             }
@@ -1868,8 +1882,7 @@ cfgParseOptionIni(
             if (ruleOption->section == cfgSectionStanza &&
                 (strEqZ(section, CFGDEF_SECTION_GLOBAL) || strBeginsWithZ(section, CFGDEF_SECTION_GLOBAL ":")))
             {
-                LOG_WARN_FMT(
-                    "configuration file contains stanza-only option '%s' in global section '%s'", strZ(key), strZ(section));
+                LOG_WARN_FMT("%s contains stanza-only option '%s' in global section '%s'", source, strZ(key), strZ(section));
                 continue;
             }
 
@@ -1877,9 +1890,16 @@ cfgParseOptionIni(
             ParseOptionValue *const optionValue = parseOptionIdxValue(parseOptionList, option.id, option.keyIdx);
 
             if (optionValue->found)
+            {
+                // Warn if config-cmd output option was found in the config file
+                if (cmd && optionValue->file)
+                    LOG_WARN_FMT("%s option '%s' is overridden by the configuration file", source, strZ(key));
+
                 continue;
+            }
 
             optionValue->found = true;
+            optionValue->file = !cmd;
             optionValue->source = cfgSourceConfig;
 
             // Process list
@@ -2346,7 +2366,27 @@ cfgParse(const Storage *const storage, const unsigned int argListSize, const cha
         }
 
         if (configParseLocal.ini != NULL)
-            cfgParseOptionIni(configParseLocal.ini, config->command, config->commandRole, parseOptionList);
+            cfgParseOptionIni(configParseLocal.ini, false, config->command, config->commandRole, parseOptionList);
+
+        // Parse config-cmd output
+        if (parseOptionList[cfgOptConfigCmd].indexList != NULL && parseOptionList[cfgOptConfigCmd].indexList[0].valueList != NULL)
+        {
+            const String *const output = execOneP(parseOptionList[cfgOptConfigCmd].indexList[0].valueList, .secure = true);
+            const Ini *ini;
+
+            // Error without the ini message since it may contain secure options
+            TRY_BEGIN()
+            {
+                ini = iniNewP(ioBufferReadNew(BUFSTR(output)), .store = true);
+            }
+            CATCH_ANY()
+            {
+                THROW(FormatError, "unable to parse configuration command output");
+            }
+            TRY_END();
+
+            cfgParseOptionIni(ini, true, config->command, config->commandRole, parseOptionList);
+        }
 
         // Phase 4: create the config and resolve indexed options for each group
         // -------------------------------------------------------------------------------------------------------------------------

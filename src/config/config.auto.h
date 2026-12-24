@@ -69,6 +69,7 @@ Option constants
 #define CFGOPT_COMPRESS_LEVEL_NETWORK                               "compress-level-network"
 #define CFGOPT_COMPRESS_TYPE                                        "compress-type"
 #define CFGOPT_CONFIG                                               "config"
+#define CFGOPT_CONFIG_CMD                                           "config-cmd"
 #define CFGOPT_CONFIG_INCLUDE_PATH                                  "config-include-path"
 #define CFGOPT_CONFIG_PATH                                          "config-path"
 #define CFGOPT_DB_EXCLUDE                                           "db-exclude"
@@ -149,7 +150,7 @@ Option constants
 #define CFGOPT_VERBOSE                                              "verbose"
 #define CFGOPT_VERSION                                              "version"
 
-#define CFG_OPTION_TOTAL                                            209
+#define CFG_OPTION_TOTAL                                            210
 
 /***********************************************************************************************************************************
 Option value constants
@@ -533,6 +534,7 @@ typedef enum
     cfgOptCompressLevelNetwork,
     cfgOptCompressType,
     cfgOptConfig,
+    cfgOptConfigCmd,
     cfgOptConfigIncludePath,
     cfgOptConfigPath,
     cfgOptDbExclude,
