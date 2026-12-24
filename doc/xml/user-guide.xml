@@ -1422,6 +1422,8 @@
 
             <p>It is important to use a long, random passphrase for the cipher key. A good way to generate one is to run: <code>openssl rand -base64 32</code>.</p>
 
+            <p>Keep a copy of the passphrase somewhere other than the <backrest/> configuration file. If the passphrase is lost the backups cannot be restored.</p>
+
             <backrest-config host="{[host-pg1]}" file="{[backrest-config-demo]}">
                 <title>Configure <backrest/> repository encryption</title>
 
