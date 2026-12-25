@@ -73,6 +73,17 @@ Macros for defining groups of functions that implement various queries and comma
     {.session = sessionParam, .function = HRN_PQ_CLEAR},                                                                           \
     {.session = sessionParam, .function = HRN_PQ_GETRESULT, .resultNull = true}
 
+#define HRN_PQ_SCRIPT_SET_STATEMENT_TIMEOUT(sessionParam)                                                                          \
+    {.session = sessionParam, .function = HRN_PQ_SENDQUERY,                                                                        \
+        .param = zNewFmt("[\"set statement_timeout = %" PRIu64 "\"]", cfgOptionUInt64(cfgOptDbTimeout)),                           \
+        .resultInt = 1},                                                                                                           \
+    {.session = sessionParam, .function = HRN_PQ_CONSUMEINPUT},                                                                    \
+    {.session = sessionParam, .function = HRN_PQ_ISBUSY},                                                                          \
+    {.session = sessionParam, .function = HRN_PQ_GETRESULT},                                                                       \
+    {.session = sessionParam, .function = HRN_PQ_RESULTSTATUS, .resultInt = PGRES_COMMAND_OK},                                     \
+    {.session = sessionParam, .function = HRN_PQ_CLEAR},                                                                           \
+    {.session = sessionParam, .function = HRN_PQ_GETRESULT, .resultNull = true}
+
 #define HRN_PQ_SCRIPT_VALIDATE_QUERY(sessionParam, versionParam, pgPathParam, archiveMode, archiveCommand)                         \
     {.session = sessionParam, .function = HRN_PQ_SENDQUERY, .param =                                                               \
         "[\"select (select setting from pg_catalog.pg_settings where name = 'server_version_num')::int4,"                          \
@@ -426,6 +437,7 @@ Macros to simplify dbOpen() for specific database versions
     HRN_PQ_SCRIPT_CONNECT(sessionParam, connectParam),                                                                             \
     HRN_PQ_SCRIPT_SET_SEARCH_PATH(sessionParam),                                                                                   \
     HRN_PQ_SCRIPT_SET_CLIENT_ENCODING(sessionParam),                                                                               \
+    HRN_PQ_SCRIPT_SET_STATEMENT_TIMEOUT(sessionParam),                                                                             \
     HRN_PQ_SCRIPT_VALIDATE_QUERY(sessionParam, pgVersion, pgPathParam, archiveMode, archiveCommand),                               \
     HRN_PQ_SCRIPT_SET_APPLICATION_NAME(sessionParam),                                                                              \
     HRN_PQ_SCRIPT_SET_MAX_PARALLEL_WORKERS_PER_GATHER(sessionParam),                                                               \

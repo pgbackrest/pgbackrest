@@ -257,6 +257,11 @@ dbOpen(Db *const this)
         // Set client encoding to UTF8. This is the only encoding (other than ASCII) that we can safely work with.
         dbExec(this, STRDEF("set client_encoding = 'UTF8'"));
 
+        // Set statement_timeout to db-timeout. A statement_timeout configured in PostgreSQL that is lower than db-timeout would
+        // otherwise cancel long-running queries, e.g. backup start, before db-timeout is reached. Set it as early as possible so
+        // that it applies to all the queries that follow.
+        dbExec(this, strNewFmt("set statement_timeout = %" PRIu64, dbDbTimeout(this)));
+
         // Query the version and data_directory. Be sure the update the total in the null check below when adding/removing columns.
         const Pack *const row = dbQuery(
             this, pgClientQueryResultRow,
