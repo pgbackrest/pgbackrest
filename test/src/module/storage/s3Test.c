@@ -1722,6 +1722,44 @@ testRun(void)
                     .level = storageInfoLevelExists, .noRecurse = true, .expression = "^test(1|3)");
 
                 // -----------------------------------------------------------------------------------------------------------------
+                TEST_TITLE("list files recursively with expression");
+
+                testRequestP(service, s3, HTTP_VERB_GET, "/?delimiter=%2F&list-type=2&prefix=path%2Fto%2Ftest1");
+                testResponseP(
+                    service,
+                    .content =
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                        "<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+                        "    <IsTruncated>false</IsTruncated>"
+                        "    <Contents>"
+                        "        <Key>path/to/test1.txt</Key>"
+                        "    </Contents>"
+                        "   <CommonPrefixes>"
+                        "       <Prefix>path/to/test1.path/</Prefix>"
+                        "   </CommonPrefixes>"
+                        "</ListBucketResult>");
+
+                // The subpath is listed without the expression prefix
+                testRequestP(service, s3, HTTP_VERB_GET, "/?delimiter=%2F&list-type=2&prefix=path%2Fto%2Ftest1.path%2F");
+                testResponseP(
+                    service,
+                    .content =
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                        "<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">"
+                        "    <IsTruncated>false</IsTruncated>"
+                        "    <Contents>"
+                        "        <Key>path/to/test1.path/file.txt</Key>"
+                        "    </Contents>"
+                        "</ListBucketResult>");
+
+                TEST_STORAGE_LIST(
+                    s3, "/path/to",
+                    "test1.path/\n"
+                    "test1.path/file.txt\n"
+                    "test1.txt\n",
+                    .level = storageInfoLevelType, .expression = "^test1");
+
+                // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("switch to path-style URIs");
 
                 hrnServerScriptClose(service);

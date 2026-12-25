@@ -1853,30 +1853,9 @@ testRun(void)
             // Recurse empty
             HRN_LIBSSH2_OPENDIR(TEST_PATH "/pg/empty"),
             HRN_LIBSSH2_READDIR(""),
-            HRN_LIBSSH2_CLOSE(),
-            // Recurse path
-            HRN_LIBSSH2_OPENDIR(TEST_PATH "/pg/path"),
-            // readdir returns file
-            HRN_LIBSSH2_READDIR("file"),
-            HRN_LIBSSH2_STAT(TEST_PATH "/pg/path/file", .attr = HRN_LIBSSH2_FILE(0660), .mtime = 1656434296, .filesize = 8),
-            // readdir returns empty
-            HRN_LIBSSH2_READDIR(""),
-            HRN_LIBSSH2_CLOSE(),
-            // Recurse zzz
-            HRN_LIBSSH2_OPENDIR(TEST_PATH "/pg/zzz"),
-            // readdir returns yyy
-            HRN_LIBSSH2_READDIR("yyy"),
-            HRN_LIBSSH2_STAT(TEST_PATH "/pg/zzz/yyy", .attr = HRN_LIBSSH2_DIR(0764), .mtime = 1656433838),
-            // readdir returns empty
-            HRN_LIBSSH2_READDIR(""),
-            HRN_LIBSSH2_CLOSE(),
-            // Recurse yyy
-            HRN_LIBSSH2_OPENDIR(TEST_PATH "/pg/zzz/yyy"),
-            // readdir returns empty
-            HRN_LIBSSH2_READDIR(""),
             HRN_LIBSSH2_CLOSE());
 
-        // Create storage object for testing
+        // Create storage object for testing. Subpaths path and zzz are not read since the expression prefix excludes them.
         TEST_STORAGE_LIST(
             storageTest, "pg",
             "empty/\n",

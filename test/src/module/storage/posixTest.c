@@ -519,6 +519,14 @@ testRun(void)
             storageTest, "pg",
             "path/file {s=8, t=1656434296}\n",
             .level = storageInfoLevelBasic, .expression = "\\/file$");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("filter with prefix in subpath during recursion");
+
+        TEST_STORAGE_LIST(
+            storageTest, "pg",
+            "path/file {s=8, t=1656434296}\n",
+            .level = storageInfoLevelBasic, .expression = "^(path|zzz)/f");
     }
 
     // *****************************************************************************************************************************
