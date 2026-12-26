@@ -42,8 +42,23 @@ to:
 
 Add new sponsors and move to past sponsors when sponsorship has lapsed.
 
+## Add release news item
+
+Add a section for the release at the top of `doc/xml/news.xml`, copied from the section of the prior release, e.g.:
+```
+    <section id="release-2-60-1" date="2026-11-16">
+        <title><backrest/> 2.60.1 Released</title>
+```
+
+Update the id, date, and version, including the version in the first paragraph and in the release notes link. The date must match the release date in `doc/xml/release.xml`.
+
+List the most important features and improvements from the release notes, each followed by the contributor, under `Significant New Features and Improvements`. For a patch release list the bug fixes under `Bug Fixes`.
+
+Update the important notes and remove any that no longer apply. Update the sponsor list to match the current sponsors.
+
 ## Build release documentation
 ```
+pgbackrest/test/test.py --vm=u24 vm-build
 pgbackrest/doc/release.py --build
 ```
 

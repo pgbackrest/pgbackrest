@@ -13,8 +13,8 @@
         <variable key="os-rhel-title">RHEL</variable>
 
         <!-- Base PostgreSQL versions -->
-        <variable key="os-debian-pg-version">17</variable>
-        <variable key="os-rhel-pg-version">14</variable>
+        <variable key="os-debian-pg-version">18</variable>
+        <variable key="os-rhel-pg-version">15</variable>
 
         <!-- User-defined package to use in documentation (use "apt" to install the current PGDG apt package) -->
         <variable key="package">none</variable>
@@ -68,8 +68,8 @@
         <variable key="pg-version" if="{[os-type-is-debian]}">{[os-debian-pg-version]}</variable>
         <variable key="pg-version" if="{[os-type-is-rhel]}">{[os-rhel-pg-version]}</variable>
 
-        <variable key="pg-version-upgrade" if="{[os-type-is-debian]}">18</variable>
-        <variable key="pg-version-upgrade" if="{[os-type-is-rhel]}">15</variable>
+        <variable key="pg-version-upgrade" if="{[os-type-is-debian]}">19</variable>
+        <variable key="pg-version-upgrade" if="{[os-type-is-rhel]}">16</variable>
 
         <variable key="pg-bin-path" if="{[os-type-is-debian]}">/usr/lib/postgresql/{[pg-version]}/bin</variable>
         <variable key="pg-bin-path" if="{[os-type-is-rhel]}">/usr/pgsql-{[pg-version]}/bin</variable>
@@ -1418,7 +1418,11 @@
 
             <p>The repository will be configured with a cipher type and key to demonstrate encryption. Encryption is always performed client-side even if the repository type (e.g. <proper>S3</proper> or other object store) supports encryption.</p>
 
+            <p>Encryption is recommended even when the repository storage is trusted. In addition to protecting the data from being read, encryption makes it very difficult for anyone with write access to the repository to modify backups without the change being detected.</p>
+
             <p>It is important to use a long, random passphrase for the cipher key. A good way to generate one is to run: <code>openssl rand -base64 32</code>.</p>
+
+            <p>Keep a copy of the passphrase somewhere other than the <backrest/> configuration file. If the passphrase is lost the backups cannot be restored.</p>
 
             <backrest-config host="{[host-pg1]}" file="{[backrest-config-demo]}">
                 <title>Configure <backrest/> repository encryption</title>
@@ -1996,6 +2000,45 @@
             <p>The <id>{[backup-diff-first]}</id> differential backup has archived WAL segments that must be retained to make the older backups consistent even though they cannot be played any further forward with PITR. WAL segments generated after <id>{[backup-diff-first]}</id> but before <id>{[backup-diff-second]}</id> are removed. WAL segments generated after the new backup <id>{[backup-diff-second]}</id> remain and can be used for PITR.</p>
 
             <p>Since full backups are considered differential backups for the purpose of differential archive retention, if a full backup is now performed with the same settings, only the archive for that full backup is retained for PITR.</p>
+        </section>
+
+        <!-- =================================================================================================================== -->
+        <section id="incr">
+            <title>Incremental Backup Retention</title>
+
+            <p>Incremental backups are normally expired with the full or differential backup they depend on. Set <br-option>repo1-retention-incr</br-option> to expire them earlier, which saves space when frequent incremental backups are only needed for recent points-in-time. The option is the number of full backups to retain incremental backups for, or the number of full and differential backups when <br-setting>repo1-retention-incr-type=diff</br-setting>. The full and differential backups are not expired.</p>
+
+            <execute-list host="{[host-pg1]}">
+                <title>Perform incremental and differential backups</title>
+
+                <execute user="postgres">
+                    <exe-cmd>{[project-exe]} {[dash]}-stanza={[postgres-cluster-demo]} --type=incr backup</exe-cmd>
+                </execute>
+
+                <execute user="postgres" show="n" variable-key="backup-incr-first">
+                    <exe-cmd>{[cmd-backup-last]}</exe-cmd>
+                </execute>
+
+                <execute user="postgres">
+                    <exe-cmd>{[project-exe]} {[dash]}-stanza={[postgres-cluster-demo]} --type=diff backup</exe-cmd>
+                </execute>
+            </execute-list>
+
+            <p>With <br-setting>repo1-retention-incr-type=diff</br-setting> and <br-setting>repo1-retention-incr=1</br-setting> incremental backups are retained until the next differential or full backup completes.</p>
+
+            <execute-list host="{[host-pg1]}">
+                <title>Expire incremental backups</title>
+
+                <execute user="postgres" output="y">
+                    <exe-cmd>{[project-exe]} {[dash]}-stanza={[postgres-cluster-demo]} --log-level-console=info
+                        --repo1-retention-incr-type=diff --repo1-retention-incr=1 expire</exe-cmd>
+                    <exe-highlight>expire incr backup {[backup-incr-first]}</exe-highlight>
+                </execute>
+            </execute-list>
+
+            <p>The <id>{[backup-incr-first]}</id> incremental backup is expired but the differential backup it depends on is retained.</p>
+
+            <p>Full and differential retention are applied first, so expired backups are not counted. When <br-option>repo1-retention-diff</br-option> is less than <br-option>repo1-retention-incr</br-option>, older full backups are counted in place of the expired differential backups and incremental backups are retained longer.</p>
         </section>
     </section>
 

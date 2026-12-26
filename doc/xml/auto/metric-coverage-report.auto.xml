@@ -1,8 +1,8 @@
 <table-row>
     <table-cell>command</table-cell>
     <table-cell>17/17 (100.00%)</table-cell>
-    <table-cell>104/104 (100.00%)</table-cell>
-    <table-cell>210/210 (100.00%)</table-cell>
+    <table-cell>106/106 (100.00%)</table-cell>
+    <table-cell>212/212 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -28,9 +28,9 @@
 
 <table-row>
     <table-cell>command/archive/push</table-cell>
-    <table-cell>12/12 (100.00%)</table-cell>
-    <table-cell>148/148 (100.00%)</table-cell>
-    <table-cell>369/369 (100.00%)</table-cell>
+    <table-cell>16/16 (100.00%)</table-cell>
+    <table-cell>216/216 (100.00%)</table-cell>
+    <table-cell>500/500 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -57,8 +57,8 @@
 <table-row>
     <table-cell>command/expire</table-cell>
     <table-cell>13/13 (100.00%)</table-cell>
-    <table-cell>300/300 (100.00%)</table-cell>
-    <table-cell>423/423 (100.00%)</table-cell>
+    <table-cell>304/304 (100.00%)</table-cell>
+    <table-cell>426/426 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -99,8 +99,8 @@
 <table-row>
     <table-cell>command/restore</table-cell>
     <table-cell>37/37 (100.00%)</table-cell>
-    <table-cell>720/720 (100.00%)</table-cell>
-    <table-cell>1338/1338 (100.00%)</table-cell>
+    <table-cell>722/722 (100.00%)</table-cell>
+    <table-cell>1342/1342 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -240,7 +240,7 @@
     <table-cell>db</table-cell>
     <table-cell>23/23 (100.00%)</table-cell>
     <table-cell>94/94 (100.00%)</table-cell>
-    <table-cell>301/301 (100.00%)</table-cell>
+    <table-cell>304/304 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -274,8 +274,8 @@
 <table-row>
     <table-cell>protocol</table-cell>
     <table-cell>61/61 (100.00%)</table-cell>
-    <table-cell>268/268 (100.00%)</table-cell>
-    <table-cell>865/865 (100.00%)</table-cell>
+    <table-cell>270/270 (100.00%)</table-cell>
+    <table-cell>866/866 (100.00%)</table-cell>
 </table-row>
 
 <table-row>
@@ -336,7 +336,7 @@
 
 <table-row>
     <table-cell>TOTAL</table-cell>
-    <table-cell>1734/1734 (100.00%)</table-cell>
-    <table-cell>10770/10772 (99.98%)</table-cell>
-    <table-cell>25453/25453 (100.00%)</table-cell>
+    <table-cell>1738/1738 (100.00%)</table-cell>
+    <table-cell>10848/10850 (99.98%)</table-cell>
+    <table-cell>25597/25597 (100.00%)</table-cell>
 </table-row>

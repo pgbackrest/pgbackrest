@@ -25,9 +25,9 @@ typedef enum
 typedef struct HrnRestoreSyncScript
 {
     HrnRestoreSyncOp op;                                            // Operation expected
-    const char *path;                                               // Expected path for open and stat
+    const char *path;                                               // Expected path for open
     int fd;                                                         // Descriptor returned by open or passed to other operations
-    dev_t device;                                                   // Device returned by stat
+    dev_t device;                                                   // Device returned by fstat
     int errNo;                                                      // Return -1 with this errno when errNo != 0
     void (*callback)(void);                                         // Function called at this operation
 } HrnRestoreSyncScript;
