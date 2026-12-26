@@ -125,6 +125,20 @@
             </release-item>
 
             <release-item>
+                <github-pull-request id="2937"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="stefan.fercot"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Add configurable retention for incremental backups.</p>
+
+                <p>Set <br-option>repo-retention-incr</br-option> to the number of full backups to retain incremental backups for, or the number of full and differential backups when <br-option>repo-retention-incr-type=diff</br-option>. Older incremental backups are expired but the full and differential backups they depend on are retained. By default incremental backups are expired only with the full or differential backup they depend on.</p>
+            </release-item>
+
+            <release-item>
                 <github-issue id="2891"/>
                 <github-pull-request id="2896"/>
 

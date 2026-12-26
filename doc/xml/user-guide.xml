@@ -2001,6 +2001,45 @@
 
             <p>Since full backups are considered differential backups for the purpose of differential archive retention, if a full backup is now performed with the same settings, only the archive for that full backup is retained for PITR.</p>
         </section>
+
+        <!-- =================================================================================================================== -->
+        <section id="incr">
+            <title>Incremental Backup Retention</title>
+
+            <p>Incremental backups are normally expired with the full or differential backup they depend on. Set <br-option>repo1-retention-incr</br-option> to expire them earlier, which saves space when frequent incremental backups are only needed for recent points-in-time. The option is the number of full backups to retain incremental backups for, or the number of full and differential backups when <br-setting>repo1-retention-incr-type=diff</br-setting>. The full and differential backups are not expired.</p>
+
+            <execute-list host="{[host-pg1]}">
+                <title>Perform incremental and differential backups</title>
+
+                <execute user="postgres">
+                    <exe-cmd>{[project-exe]} {[dash]}-stanza={[postgres-cluster-demo]} --type=incr backup</exe-cmd>
+                </execute>
+
+                <execute user="postgres" show="n" variable-key="backup-incr-first">
+                    <exe-cmd>{[cmd-backup-last]}</exe-cmd>
+                </execute>
+
+                <execute user="postgres">
+                    <exe-cmd>{[project-exe]} {[dash]}-stanza={[postgres-cluster-demo]} --type=diff backup</exe-cmd>
+                </execute>
+            </execute-list>
+
+            <p>With <br-setting>repo1-retention-incr-type=diff</br-setting> and <br-setting>repo1-retention-incr=1</br-setting> incremental backups are retained until the next differential or full backup completes.</p>
+
+            <execute-list host="{[host-pg1]}">
+                <title>Expire incremental backups</title>
+
+                <execute user="postgres" output="y">
+                    <exe-cmd>{[project-exe]} {[dash]}-stanza={[postgres-cluster-demo]} --log-level-console=info
+                        --repo1-retention-incr-type=diff --repo1-retention-incr=1 expire</exe-cmd>
+                    <exe-highlight>expire incr backup {[backup-incr-first]}</exe-highlight>
+                </execute>
+            </execute-list>
+
+            <p>The <id>{[backup-incr-first]}</id> incremental backup is expired but the differential backup it depends on is retained.</p>
+
+            <p>Full and differential retention are applied first, so expired backups are not counted. When <br-option>repo1-retention-diff</br-option> is less than <br-option>repo1-retention-incr</br-option>, older full backups are counted in place of the expired differential backups and incremental backups are retained longer.</p>
+        </section>
     </section>
 
     <!-- ======================================================================================================================= -->
