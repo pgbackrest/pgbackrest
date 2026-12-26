@@ -37,21 +37,6 @@
 
                 <p>Each wait for the server restarted the timeout and any packet from the server ended the wait. When the server stopped responding but still sent keepalives more often than <br-option>io-timeout</br-option> an operation such as a file write or remove could wait indefinitely. The timeout now limits how long an operation can wait without making progress. A directory read that timed out or failed ended the list without an error and now reports the error.</p>
             </release-item>
-
-            <release-item>
-                <github-pull-request id="2935"/>
-
-                <release-item-contributor-list>
-                    <release-item-ideator id="stefan.fercot"/>
-                    <release-item-contributor id="david.steele"/>
-                    <release-item-reviewer id="stefan.fercot"/>
-                    <release-item-reviewer id="douglas.j.hunley"/>
-                </release-item-contributor-list>
-
-                <p>Fix <cmd>restore</cmd> when <br-option>target-timeline</br-option> is the timeline of the backup.</p>
-
-                <p><postgres/> requires a history file for a numeric <setting>recovery_target_timeline</setting> other than 1. <cmd>restore</cmd> did not check for the history file when the target timeline was the timeline of the backup. When the history file had been expired the restore succeeded but <postgres/> failed to start. A target timeline equal to the timeline of the backup is now set to <id>current</id>.</p>
-            </release-item>
         </release-bug-list>
 
         <release-feature-list>
@@ -86,6 +71,15 @@
                 </commit>
                 <commit subject="Add a key check to format 6 files encrypted with the passphrase.">
                     <github-pull-request id="2924"/>
+                </commit>
+                <commit subject="Remove archive keys no longer required by retained WAL.">
+                    <github-pull-request id="2933"/>
+                </commit>
+                <commit subject="Error on a missing backup set key instead of using the shared key.">
+                    <github-pull-request id="2943"/>
+                </commit>
+                <commit subject="Remove backup set keys no longer used by retained backups.">
+                    <github-pull-request id="2944"/>
                 </commit>
 
                 <release-item-contributor-list>
@@ -159,6 +153,27 @@
                 <p>Support per-repository <proper>KMS</proper> keys for <proper>GCS</proper>.</p>
 
                 <p>Set <br-option>repo-gcs-kms-key-name</br-option> to encrypt objects with a specific <proper>Cloud KMS</proper> key, e.g. when repositories that share a bucket require different keys. Existing objects are not re-encrypted.</p>
+            </release-item>
+
+            <release-item>
+                <commit subject="Add syncfs restore synchronization method.">
+                    <github-issue id="2888"/>
+                    <github-pull-request id="2894"/>
+                </commit>
+                <commit subject="Get restore sync device from the open descriptor.">
+                    <github-pull-request id="2958"/>
+                </commit>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="matt.oldfield"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Add <id>syncfs</id> restore synchronization method.</p>
+
+                <p>Set <br-option>restore-sync-method=syncfs</br-option> to synchronize each filesystem once after all files have been restored instead of synchronizing each file as it is restored. This may significantly reduce restore time for clusters containing many files. The <id>syncfs</id> method is available only on Linux.</p>
             </release-item>
         </release-feature-list>
 
@@ -283,6 +298,20 @@
 
                 <p>History files were expired by the timeline of the backup used for archive retention. They are now expired at or before the timeline of the oldest retained backup, or of the <br-option>archive-expire-before</br-option> segment when that is earlier.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2938"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="stefan.fercot"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                </release-item-contributor-list>
+
+                <p>Add lock start and progress times to <cmd>info</cmd> command output.</p>
+
+                <p>JSON output reported whether a <cmd>backup</cmd>/<cmd>expire</cmd> or <cmd>restore</cmd> was running but not when it started or when it last made progress. <id>status.lock.backup</id> and <id>status.lock.restore</id> now include <id>timestamp.start</id>, the time the lock was acquired, or the earliest time when locks are held on multiple repositories. Each <id>status.lock.backup.repo</id> entry includes <id>timestamp.start</id> and <id>timestamp.progress</id>, the time the lock was last updated. Times are in seconds since the epoch. Text output is unchanged.</p>
+            </release-item>
         </release-improvement-list>
 
         <release-development-list>
@@ -310,6 +339,9 @@
                 <commit subject="Add OpenSSF Security Insights file and security CI checks.">
                     <github-pull-request id="2886"/>
                 </commit>
+                <commit subject="Add repository access policy and recommend repository encryption.">
+                    <github-pull-request id="2960"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>
@@ -320,6 +352,8 @@
                 <p>Add a security policy.</p>
 
                 <p><file>SECURITY.md</file> describes how to report vulnerabilities privately using <proper>GitHub</proper> private vulnerability reporting or <id>security@pgbackrest.org</id>. The <proper>OpenSSF Security Insights</proper> file describes the project administrators, the release process, and the security tools run in CI and before release.</p>
+
+                <p>The policy also defines repository access. Users with write access to a repository are trusted and problems caused by modified repository files are fixed as bugs but not treated as vulnerabilities. The user guide now recommends repository encryption and keeping a copy of the passphrase.</p>
             </release-item>
         </release-feature-list>
     </release-doc-list>
@@ -354,6 +388,22 @@
             <commit subject="New CI container builds."/>
             <commit subject="End patch release note history at the integration-x.y.z-ci branch."/>
             <commit subject="Merge v2.60.1 release."/>
+        </release-backpatch>
+
+        <release-backpatch version="2.60.2">
+            <commit subject="Fix typos and grammar in the reference and user guide."/>
+            <commit subject="Fix Debian package installs in the user guide."/>
+            <commit subject="Fix restore with a numeric target timeline equal to the backup timeline."/>
+            <commit subject="Continue async archive-push to healthy repos after a repo error."/>
+            <commit subject="Fix backup history expiration with multiple repositories."/>
+            <commit subject="Fix expire removing backup history manifests of current backups."/>
+            <commit subject="Fix check timeout after a concurrent WAL switch on PostgreSQL &gt;= 17."/>
+            <commit subject="Fix assertion in async archive-push and archive-get with multiple repositories."/>
+            <commit subject="Fix protocol client session free after a protocol error."/>
+            <commit subject="Fix possible block incremental offset overflow on 32-bit platforms."/>
+            <commit subject="Update PostgreSQL versions in the user guides."/>
+            <commit subject="Fix release note history for a patch release built on a patch release."/>
+            <commit subject="Merge v2.60.2 release."/>
         </release-backpatch>
     </release-backpatch-list>
 </release>

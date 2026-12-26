@@ -425,9 +425,11 @@ infoBackupCipherPriorClear(InfoBackup *const this)
     FUNCTION_TEST_RETURN_VOID();
 }
 
-/**********************************************************************************************************************************/
-FN_EXTERN const CipherSpec *
-infoBackupCipherSpecManifest(const InfoBackup *const this, const String *const backupLabel)
+/***********************************************************************************************************************************
+Cipher spec for the manifest of a backup, NULL when there is no key for the backup set
+***********************************************************************************************************************************/
+static const CipherSpec *
+infoBackupCipherSpecManifestFind(const InfoBackup *const this, const String *const backupLabel)
 {
     FUNCTION_TEST_BEGIN();
         FUNCTION_TEST_PARAM(INFO_BACKUP, this);
@@ -445,19 +447,47 @@ infoBackupCipherSpecManifest(const InfoBackup *const this, const String *const b
         const CipherSpecMap *const cipherSpecMap = infoCipherSpecMap(infoPgInfo(infoBackupPg(this)));
 
         // Key of the backup set by the label of the full backup
-        result = cipherSpecMapFind(cipherSpecMap, strSubN(backupLabel, 0, DATE_TIME_LEN + 1));
+        const String *const backupLabelFull = strSubN(backupLabel, 0, DATE_TIME_LEN + 1);
+        result = cipherSpecMapFind(cipherSpecMap, backupLabelFull);
 
-        // Else the shared key
-        if (result == NULL)
+        // Else the shared key when there are no keys or there is a shared key
+        if (result == NULL &&
+            (cipherSpecMapEmpty(cipherSpecMap) || cipherSpecMapFind(cipherSpecMap, CIPHER_SPEC_MAP_ID_DEFAULT_STR) != NULL))
         {
-            // Error when there are keys but no shared key
-            if (!cipherSpecMapEmpty(cipherSpecMap) && cipherSpecMapFind(cipherSpecMap, CIPHER_SPEC_MAP_ID_DEFAULT_STR) == NULL)
-                THROW_FMT(CryptoError, "unable to find key for backup set '%s'", strZ(backupLabel));
-
             result = infoBackupCipherSpec(this);
+
+            // No key when a backup set key is older than the backup set. A backup set that uses the shared key is older than every
+            // backup set key.
+            for (unsigned int keyIdx = 0; keyIdx < cipherSpecMapSize(cipherSpecMap); keyIdx++)
+            {
+                const String *const keyId = cipherSpecMapGetIdx(cipherSpecMap, keyIdx)->id;
+
+                if (!strEq(keyId, CIPHER_SPEC_MAP_ID_DEFAULT_STR) && strCmp(keyId, backupLabelFull) < 0)
+                {
+                    result = NULL;
+                    break;
+                }
+            }
         }
     }
     MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_TEST_RETURN_CONST(CIPHER_SPEC, result);
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN const CipherSpec *
+infoBackupCipherSpecManifest(const InfoBackup *const this, const String *const backupLabel)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(INFO_BACKUP, this);
+        FUNCTION_TEST_PARAM(STRING, backupLabel);
+    FUNCTION_TEST_END();
+
+    const CipherSpec *const result = infoBackupCipherSpecManifestFind(this, backupLabel);
+
+    if (result == NULL)
+        THROW_FMT(CryptoError, "unable to find key for backup set '%s'", strZ(backupLabel));
 
     FUNCTION_TEST_RETURN_CONST(CIPHER_SPEC, result);
 }
@@ -478,7 +508,25 @@ infoBackupCipherSpecAdd(InfoBackup *const this, const String *const backupLabel,
     ASSERT(strSize(backupLabel) == DATE_TIME_LEN + 1);
     ASSERT(cipherSpec != NULL);
 
-    infoCipherSpecAdd(infoPgInfo(infoBackupPg(this)), backupLabel, cipherSpec);
+    infoCipherSpecAdd(infoPgInfo(infoBackupPg(this)), backupLabel, cipherSpec, 0);
+    this->pub.updated = true;
+
+    FUNCTION_LOG_RETURN_VOID();
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN void
+infoBackupCipherRemove(InfoBackup *const this, const String *const id)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(INFO_BACKUP, this);
+        FUNCTION_LOG_PARAM(STRING, id);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
+    ASSERT(id != NULL);
+
+    infoCipherSpecRemove(infoPgInfo(infoBackupPg(this)), id);
     this->pub.updated = true;
 
     FUNCTION_LOG_RETURN_VOID();
@@ -907,9 +955,17 @@ infoBackupReconstruct(InfoBackup *const infoBackup, const Storage *const storage
                 // Check if a completed backup exists (backup.manifest only - ignore .copy)
                 if (storageExistsP(storage, manifestFileName))
                 {
+                    const CipherSpec *const cipherSpecManifest = infoBackupCipherSpecManifestFind(infoBackup, backupLabel);
+
+                    // Skip a backup when there is no key for the backup set
+                    if (cipherSpecManifest == NULL)
+                    {
+                        LOG_WARN_FMT("backup '%s' has no backup set key and cannot be added to current backups", strZ(backupLabel));
+                        continue;
+                    }
+
                     bool found = false;
-                    const Manifest *const manifest = manifestLoadFile(
-                        storage, manifestFileName, infoBackupCipherSpecManifest(infoBackup, backupLabel));
+                    const Manifest *const manifest = manifestLoadFile(storage, manifestFileName, cipherSpecManifest);
                     const ManifestData *const manData = manifestData(manifest);
 
                     // If the pg data for the manifest exists in the history, then add it to current, but if something doesn't match

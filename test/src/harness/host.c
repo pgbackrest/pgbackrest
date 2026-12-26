@@ -458,6 +458,15 @@ hrnHostPgStop(HrnHost *const this)
             strZ(hrnHostPgLogFile(this)));
 
         hrnHostExecP(this, command);
+
+        // Wait for async archive processes to exit. The archive lock file is removed when the lock is released.
+        Wait *const wait = waitNew(30000);
+
+        while (!strEmpty(hrnHostExecP(this, STRDEF("ls /tmp/pgbackrest/" HRN_STANZA "-archive-*.lock 2>/dev/null || true"))))
+        {
+            if (!waitMore(wait))
+                THROW_FMT(AssertError, "archive lock still held on '%s' after pg stop", strZ(hrnHostName(this)));
+        }
     }
     MEM_CONTEXT_TEMP_END();
 

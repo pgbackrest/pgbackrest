@@ -120,7 +120,7 @@ cmdStanzaUpgrade(void)
                     const CipherType cipherType = cfgOptionIdxStrId(cfgOptRepoCipherType, repoIdx);
 
                     if (cipherType != cipherTypeNone)
-                        infoArchiveCipherRotate(infoArchive, cipherSpecGen(cipherType, format), time(NULL));
+                        infoArchiveCipherRotate(infoArchive, cipherSpecGen(cipherType, format), cipherRotateTime(infoBackup));
                 }
 
                 infoArchiveUpgrade = true;

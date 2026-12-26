@@ -12,4 +12,7 @@ Functions
 // Enable/disable test storage driver for repo storage
 void hrnStorageHelperRepoShimSet(bool enabled);
 
+// Enable/disable an error when creating write storage for a repo
+void hrnStorageHelperRepoWriteErrorSet(bool enabled, unsigned int repoIdx);
+
 #endif
