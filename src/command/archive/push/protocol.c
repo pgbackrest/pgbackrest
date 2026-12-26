@@ -47,11 +47,27 @@ archivePushFileProtocol(PackRead *const param)
             pckReadObjBeginP(param);
 
             ArchivePushFileRepoData repo = {.repoIdx = pckReadU32P(param)};
+            repo.repoKey = pckReadU32P(param);
+            repo.repoType = pckReadStrIdP(param);
+            repo.repoPath = pckReadStrP(param);
             repo.archiveId = pckReadStrP(param);
             repo.format = pckReadU32P(param);
             repo.cipherSpecArchive = cipherSpecNewPack(param);
             repo.cipherIdArchive = pckReadStrP(param);
             pckReadObjEndP(param);
+
+            // Validate that the worker's repo config still matches the async coordinator so a config change while async
+            // archive-push is running cannot write WAL to the wrong repository under another repository's cipher key
+            if (repo.repoIdx >= cfgOptionGroupIdxTotal(cfgOptGrpRepo) ||
+                cfgOptionGroupIdxToKey(cfgOptGrpRepo, repo.repoIdx) != repo.repoKey ||
+                cfgOptionIdxStrId(cfgOptRepoType, repo.repoIdx) != repo.repoType ||
+                !strEq(cfgOptionIdxStr(cfgOptRepoPath, repo.repoIdx), repo.repoPath))
+            {
+                THROW_FMT(
+                    ConfigError,
+                    "repository configuration changed while async '" CFGCMD_ARCHIVE_PUSH "' was running for repo%u (index %u)",
+                    repo.repoKey, repo.repoIdx);
+            }
 
             lstAdd(repoList, &repo);
         }

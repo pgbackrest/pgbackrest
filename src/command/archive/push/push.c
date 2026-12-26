@@ -287,6 +287,9 @@ archivePushCheck(const bool pgPathSet)
                     const ArchivePushFileRepoData archivePushFileRepoData =
                     {
                         .repoIdx = repoIdx,
+                        .repoKey = cfgOptionGroupIdxToKey(cfgOptGrpRepo, repoIdx),
+                        .repoType = cfgOptionIdxStrId(cfgOptRepoType, repoIdx),
+                        .repoPath = strDup(cfgOptionIdxStr(cfgOptRepoPath, repoIdx)),
                         .archiveId = strDup(archiveId),
                         .format = infoArchiveFormat(info),
                         .cipherSpecArchive = cipherSpecDupP(archiveCipherSpec),
@@ -687,6 +690,9 @@ archivePushAsyncCallback(void *const data, const unsigned int clientIdx)
 
                 pckWriteObjBeginP(param);
                 pckWriteU32P(param, data->repoIdx);
+                pckWriteU32P(param, data->repoKey);
+                pckWriteStrIdP(param, data->repoType);
+                pckWriteStrP(param, data->repoPath);
                 pckWriteStrP(param, data->archiveId);
                 pckWriteU32P(param, data->format);
                 cipherSpecPack(param, data->cipherSpecArchive);

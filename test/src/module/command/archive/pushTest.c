@@ -1570,5 +1570,78 @@ testRun(void)
         hrnProtocolLocalShimUninstall();
     }
 
+    // *****************************************************************************************************************************
+    if (testBegin("archivePushFileProtocol() repo config validation"))
+    {
+        StringList *argList = strLstNew();
+        hrnCfgArgRawZ(argList, cfgOptStanza, "test");
+        hrnCfgArgKeyRawZ(argList, cfgOptRepoPath, 2, TEST_PATH "/repo2");
+        HRN_CFG_LOAD(cfgCmdArchivePush, argList, .role = cfgCmdRoleLocal);
+
+        const struct
+        {
+            const char *title;
+            unsigned int repoIdx;
+            unsigned int repoKey;
+            StringId repoType;
+            const String *repoPath;
+            const char *error;
+        } testList[] =
+        {
+            {
+                "repo index out of range",
+                1, 2, cfgOptionIdxStrId(cfgOptRepoType, 0), STRDEF(TEST_PATH "/repo2"),
+                "repository configuration changed while async 'archive-push' was running for repo2 (index 1)",
+            },
+            {
+                "repo key mismatch",
+                0, 1, cfgOptionIdxStrId(cfgOptRepoType, 0), STRDEF(TEST_PATH "/repo2"),
+                "repository configuration changed while async 'archive-push' was running for repo1 (index 0)",
+            },
+            {
+                "repo type mismatch",
+                0, 2, CFGOPTVAL_REPO_TYPE_S3, STRDEF(TEST_PATH "/repo2"),
+                "repository configuration changed while async 'archive-push' was running for repo2 (index 0)",
+            },
+            {
+                "repo path mismatch",
+                0, 2, cfgOptionIdxStrId(cfgOptRepoType, 0), STRDEF(TEST_PATH "/repo1"),
+                "repository configuration changed while async 'archive-push' was running for repo2 (index 0)",
+            },
+        };
+
+        for (unsigned int testIdx = 0; testIdx < LENGTH_OF(testList); testIdx++)
+        {
+            TEST_TITLE(testList[testIdx].title);
+
+            PackWrite *const param = protocolPackNew();
+            pckWriteStrP(param, STRDEF(TEST_PATH "/pg/pg_wal/000000010000000100000001"));
+            pckWriteBoolP(param, false);
+            pckWriteBoolP(param, false);
+            pckWriteU32P(param, PG_VERSION_18);
+            pckWriteU64P(param, HRN_PG_SYSTEMID_18);
+            pckWriteStrP(param, STRDEF("000000010000000100000001"));
+            pckWriteU32P(param, compressTypeNone);
+            pckWriteI32P(param, 0);
+            pckWriteStrLstP(param, strLstNew());
+
+            pckWriteArrayBeginP(param);
+            pckWriteObjBeginP(param);
+            pckWriteU32P(param, testList[testIdx].repoIdx);
+            pckWriteU32P(param, testList[testIdx].repoKey);
+            pckWriteStrIdP(param, testList[testIdx].repoType);
+            pckWriteStrP(param, testList[testIdx].repoPath);
+            pckWriteStrP(param, STRDEF("18-1"));
+            pckWriteU32P(param, 5);
+            cipherSpecPack(param, cipherSpecNewNone());
+            pckWriteStrP(param, NULL);
+            pckWriteObjEndP(param);
+            pckWriteArrayEndP(param);
+            pckWriteEndP(param);
+
+            TEST_ERROR(archivePushFileProtocol(pckReadNew(pckWriteResult(param))), ConfigError, testList[testIdx].error);
+        }
+    }
+
     FUNCTION_HARNESS_RETURN_VOID();
 }
