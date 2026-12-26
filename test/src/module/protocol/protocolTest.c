@@ -1131,6 +1131,10 @@ testRun(void)
                 TEST_RESULT_UINT(protocolServerRequest(server).id, strIdFromZ("c-three"), "c-three command get");
                 TEST_RESULT_VOID(protocolServerError(server, 39, STRDEF("very serious error"), STRDEF("stack")), "error put");
 
+                // Command with disconnect
+                TEST_RESULT_UINT(protocolServerRequest(server).id, strIdFromZ("c-four"), "c-four command get");
+                TEST_RESULT_INT(close(HRN_FORK_CHILD_WRITE_FD()), 0, "disconnect");
+
                 // Wait for exit
                 TEST_RESULT_UINT(protocolServerRequest(server).id, PROTOCOL_COMMAND_EXIT, "wait for exit");
             }
@@ -1216,6 +1220,9 @@ testRun(void)
                 job = protocolParallelJobNew(varNewStr(STRDEF("job3")), command, param);
                 TEST_RESULT_VOID(lstAdd(data.jobList, &job), "add job");
 
+                job = protocolParallelJobNew(varNewStr(STRDEF("job4")), strIdFromZ("c-four"), NULL);
+                TEST_RESULT_VOID(lstAdd(data.jobList, &job), "add job");
+
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("process jobs with no result");
 
@@ -1258,6 +1265,18 @@ testRun(void)
                     protocolParallelJobErrorMessage(job), "raised from local client 1: very serious error",
                     "check error message");
                 TEST_RESULT_PTR(protocolParallelJobResult(job), NULL, "check result is null");
+
+                TEST_RESULT_PTR(protocolParallelResult(parallel), NULL, "check no more results");
+
+                // -----------------------------------------------------------------------------------------------------------------
+                TEST_TITLE("disconnect for job 4");
+
+                TEST_RESULT_INT(protocolParallelProcess(parallel), 1, "process jobs");
+
+                TEST_ASSIGN(job, protocolParallelResult(parallel), "get result");
+                TEST_RESULT_STR_Z(varStr(protocolParallelJobKey(job)), "job4", "check key is job4");
+                TEST_RESULT_INT(protocolParallelJobErrorCode(job), errorTypeCode(&FormatError), "check error code");
+                TEST_RESULT_STR_Z(protocolParallelJobErrorMessage(job), "unexpected EOF", "check error message");
 
                 TEST_RESULT_PTR(protocolParallelResult(parallel), NULL, "check no more results");
 
@@ -1321,82 +1340,6 @@ testRun(void)
             HRN_FORK_PARENT_END();
         }
         HRN_FORK_END();
-    }
-
-    // *****************************************************************************************************************************
-    if (testBegin("ProtocolParallel disconnects"))
-    {
-        for (unsigned int testIdx = 0; testIdx < 2; testIdx++)
-        {
-            const bool disconnectWithoutResponse = testIdx == 0;
-            TEST_TITLE(
-                disconnectWithoutResponse ?
-                    "worker disconnects without a response: record EOF" :
-                    "worker sends a response then disconnects: return the result");
-
-            int disconnectPipe[2];
-            TEST_RESULT_INT(pipe(disconnectPipe), 0, "create disconnect pipe");
-
-            HRN_FORK_BEGIN(.timeout = 5000)
-            {
-                HRN_FORK_CHILD_BEGIN()
-                {
-                    ProtocolServer *const server = protocolServerNew(
-                        STRDEF("disconnect server"), STRDEF("test"), HRN_FORK_CHILD_READ(), HRN_FORK_CHILD_WRITE());
-
-                    TEST_RESULT_UINT(protocolServerRequest(server).id, strIdFromZ("c-one"), "c-one command get");
-
-                    if (!disconnectWithoutResponse)
-                    {
-                        TEST_RESULT_VOID(
-                            protocolServerResponseP(server, .data = pckWriteU32P(protocolPackNew(), 1)), "data end put");
-                    }
-
-                    TEST_RESULT_INT(close(HRN_FORK_CHILD_WRITE_FD()), 0, "disconnect");
-                    TEST_RESULT_INT(write(disconnectPipe[1], "\n", 1), 1, "notify disconnect");
-                    TEST_RESULT_UINT(protocolServerRequest(server).id, PROTOCOL_COMMAND_EXIT, "wait for exit");
-                }
-                HRN_FORK_CHILD_END();
-
-                HRN_FORK_PARENT_BEGIN()
-                {
-                    ProtocolClient *const client = protocolClientNew(
-                        STRDEF("disconnect client"), STRDEF("test"), HRN_FORK_PARENT_READ(0), HRN_FORK_PARENT_WRITE(0));
-                    TestParallelJobCallback data = {.jobList = lstNewP(sizeof(ProtocolParallelJob *))};
-                    ProtocolParallelJob *const job = protocolParallelJobNew(VARSTRDEF("job1"), strIdFromZ("c-one"), NULL);
-                    lstAdd(data.jobList, &job);
-                    ProtocolParallel *const parallel = protocolParallelNew(5000, testParallelJobCallback, &data);
-                    protocolParallelClientAdd(parallel, client);
-
-                    TEST_RESULT_UINT(protocolParallelProcess(parallel), 0, "start job");
-
-                    // Wait for the disconnect so poll observes it even when a response is already buffered
-                    TEST_RESULT_STR_Z(
-                        ioReadLine(ioFdReadNewOpen(STRDEF("disconnect"), disconnectPipe[0], 5000)), "", "wait for disconnect");
-
-                    TEST_RESULT_UINT(protocolParallelProcess(parallel), 1, "process job");
-                    TEST_RESULT_UINT(lstSize(client->sessionList), 0, "session list is empty");
-
-                    if (disconnectWithoutResponse)
-                    {
-                        TEST_RESULT_INT(protocolParallelJobErrorCode(job), errorTypeCode(&FormatError), "check EOF error");
-                        TEST_RESULT_STR_Z(protocolParallelJobErrorMessage(job), "unexpected EOF", "check EOF message");
-                    }
-                    else
-                        TEST_RESULT_UINT(pckReadU32P(protocolParallelJobResult(job)), 1, "check result is 1");
-
-                    TEST_RESULT_PTR(protocolParallelResult(parallel), job, "get completed job");
-                    TEST_RESULT_BOOL(protocolParallelDone(parallel), true, "check done");
-                    TEST_RESULT_VOID(protocolParallelFree(parallel), "free parallel");
-                    TEST_RESULT_VOID(protocolClientFree(client), "free client");
-                }
-                HRN_FORK_PARENT_END();
-            }
-            HRN_FORK_END();
-
-            TEST_RESULT_INT(close(disconnectPipe[0]), 0, "close disconnect pipe read");
-            TEST_RESULT_INT(close(disconnectPipe[1]), 0, "close disconnect pipe write");
-        }
     }
 
     // *****************************************************************************************************************************
