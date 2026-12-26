@@ -99,7 +99,7 @@ backupBlockIncrMapChecksumSize(const ConfigOption optionId, const unsigned int o
     }
     TRY_END();
 
-    if (result < BLOCK_INCR_CHECKSUM_SIZE_MIN)
+    if (result < BLOCK_INCR_CHECKSUM_SIZE_MIN || result > XX_HASH_SIZE_MAX)
     {
         THROW_FMT(
             OptionInvalidValueError, "'%s' is not valid for '%s' option", strZ(varStr(value)),

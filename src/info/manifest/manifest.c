@@ -8,6 +8,7 @@ Backup Manifest Handler
 #include <time.h>
 
 #include "common/crypto/cipherBlock.h"
+#include "common/crypto/xxhash.h"
 #include "common/debug.h"
 #include "common/log.h"
 #include "common/regExp.h"
