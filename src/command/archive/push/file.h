@@ -23,6 +23,9 @@ archivePushFile() with size equal to cfgOptionGroupIdxTotal(cfgOptGrpRepo).
 typedef struct ArchivePushFileRepoData
 {
     unsigned int repoIdx;
+    unsigned int repoKey;                                           // Repo key (e.g. 1 for repo1)
+    StringId repoType;                                              // Repo type (e.g. posix, s3)
+    const String *repoPath;                                         // Repo path
     const String *archiveId;
     unsigned int format;                                            // Repo format
     const CipherSpec *cipherSpecArchive;                            // Repo archive cipher spec
