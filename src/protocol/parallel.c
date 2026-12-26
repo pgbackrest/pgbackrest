@@ -120,7 +120,7 @@ protocolParallelProcess(ProtocolParallel *const this)
             this->state = protocolParallelJobStateRunning;
         }
 
-        // Keep the client index stable. poll() ignores negative descriptors for idle and released clients.
+        // Set the descriptor for each client that is running a job. poll() ignores negative descriptors.
         bool clientRunning = false;
 
         for (unsigned int clientIdx = 0; clientIdx < lstSize(this->clientList); clientIdx++)
@@ -141,9 +141,11 @@ protocolParallelProcess(ProtocolParallel *const this)
         // If clients are running then wait for one to finish
         if (clientRunning)
         {
+            // Determine if there is data to be read
             const int ready = poll(this->pollList, lstSize(this->clientList), (int)this->timeout);
             THROW_ON_SYS_ERROR(ready == -1, AssertError, "unable to poll parallel client(s)");
 
+            // If any jobs have completed then get the results
             if (ready > 0)
             {
                 for (unsigned int clientIdx = 0; clientIdx < lstSize(this->clientList); clientIdx++)
@@ -155,7 +157,7 @@ protocolParallelProcess(ProtocolParallel *const this)
                         if (this->pollList[clientIdx].revents & POLLNVAL)
                             THROW_FMT(AssertError, "invalid read descriptor for parallel client %u", clientIdx + 1);
 
-                        // Read on hangup too so buffered responses are preserved and EOF is detected
+                        // Get the result. On EOF poll() may set POLLHUP without POLLIN.
                         MEM_CONTEXT_TEMP_BEGIN()
                         {
                             TRY_BEGIN()

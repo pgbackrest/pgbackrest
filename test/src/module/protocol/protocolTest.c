@@ -1154,7 +1154,7 @@ testRun(void)
 
                 for (unsigned int clientIdx = 0; clientIdx < HRN_FORK_PROCESS_TOTAL(); clientIdx++)
                 {
-                    // Set each client read fd to at least FD_SETSIZE to verify poll() processes jobs successfully
+                    // Duplicate the read fd to a descriptor >= FD_SETSIZE
                     clientReadFd[clientIdx] = fcntl(HRN_FORK_PARENT_READ_FD(clientIdx), F_DUPFD, FD_SETSIZE);
                     TEST_RESULT_BOOL(
                         clientReadFd[clientIdx] >= FD_SETSIZE, true,

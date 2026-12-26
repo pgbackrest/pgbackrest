@@ -79,7 +79,7 @@ class TestJob:
             path_ccache,
         )
 
-        # The protocol test needs descriptors above FD_SETSIZE and cannot raise its limit under valgrind
+        # The protocol test uses descriptors >= FD_SETSIZE
         file_limit = " --ulimit nofile=1048576" if self.run.module.name == "protocol/protocol" else ""
 
         exec_one(
