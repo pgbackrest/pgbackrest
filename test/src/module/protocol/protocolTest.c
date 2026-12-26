@@ -2,7 +2,6 @@
 Test Protocol
 ***********************************************************************************************************************************/
 #include <fcntl.h>
-#include <sys/resource.h>
 #include <sys/select.h>
 
 #include "common/io/bufferRead.h"
@@ -1153,16 +1152,6 @@ testRun(void)
                 ProtocolClient *client[HRN_FORK_CHILD_MAX];
                 int clientReadFd[HRN_FORK_CHILD_MAX];
 
-                struct rlimit fdLimit;
-                TEST_RESULT_INT(getrlimit(RLIMIT_NOFILE, &fdLimit), 0, "get open-file limit");
-                const rlim_t fdLimitMin = FD_SETSIZE + HRN_FORK_PROCESS_TOTAL();
-
-                if (fdLimit.rlim_cur < fdLimitMin)
-                {
-                    const struct rlimit fdLimitTest = {.rlim_cur = fdLimitMin, .rlim_max = fdLimit.rlim_max};
-                    TEST_RESULT_INT(setrlimit(RLIMIT_NOFILE, &fdLimitTest), 0, "raise open-file limit for high descriptors");
-                }
-
                 for (unsigned int clientIdx = 0; clientIdx < HRN_FORK_PROCESS_TOTAL(); clientIdx++)
                 {
                     // Set each client read fd to at least FD_SETSIZE to verify poll() processes jobs successfully
@@ -1333,9 +1322,6 @@ testRun(void)
                     TEST_RESULT_VOID(protocolClientFree(client[clientIdx]), zNewFmt("free client %u", clientIdx));
                     TEST_RESULT_INT(close(clientReadFd[clientIdx]), 0, zNewFmt("close client %u read fd", clientIdx));
                 }
-
-                if (fdLimit.rlim_cur < fdLimitMin)
-                    TEST_RESULT_INT(setrlimit(RLIMIT_NOFILE, &fdLimit), 0, "restore open-file limit");
             }
             HRN_FORK_PARENT_END();
         }
