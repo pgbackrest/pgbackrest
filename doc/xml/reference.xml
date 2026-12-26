@@ -1053,7 +1053,7 @@
 
                             <p>Expiring incremental backups does not affect PITR by default since WAL is retained for all full backups, though recovery may need to replay more WAL from the prior full or differential backup. If archive retention has been reduced with <br-option>repo-retention-archive</br-option>, then the WAL segments required to make an expired incremental backup consistent will also expire.</p>
 
-                            <admonition type="warning">Expired incremental backups are not counted when <br-option>repo-retention-archive-type=incr</br-option>, so more WAL may be retained than expected. WAL segments are not expired while fewer backups remain than the number defined by <br-option>repo-retention-archive</br-option>. If <br-option>repo-retention-archive</br-option> is greater than the number of backups retained just before a new full backup (or a differential backup when <br-option>repo-retention-incr-type=diff</br-option>), then WAL segments will never be expired and the repository may run out of space.</admonition>
+                            <p>Expired incremental backups are not counted when <br-option>repo-retention-archive-type=incr</br-option>. See <br-option>repo-retention-archive-type</br-option> for the effect on WAL expiration.</p>
                         </text>
 
                         <example>2</example>
@@ -1070,6 +1070,8 @@
                             </allow-list>
 
                             <p>It is recommended that this setting not be changed from the default which will only expire WAL in conjunction with expiring full backups.</p>
+
+                            <admonition type="warning">WAL segments are not expired until the number of backups counted reaches <setting>repo-retention-archive</setting>. If <setting>repo-retention-diff</setting> or <setting>repo-retention-incr</setting> expire backups often enough that the number is never reached, then WAL segments will never be expired and the repository may run out of space.</admonition>
                         </text>
 
                         <example>diff</example>
