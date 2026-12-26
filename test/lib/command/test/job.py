@@ -79,10 +79,14 @@ class TestJob:
             path_ccache,
         )
 
+        # The protocol test uses descriptors >= FD_SETSIZE
+        file_limit = " --ulimit nofile=1048576" if self.run.module.name == "protocol/protocol" else ""
+
         exec_one(
-            "docker run%s -itd -h %s-test --name=%s -v %s:%s%s -v %s:%s -v %s:%s %s"
+            "docker run%s -itd%s -h %s-test --name=%s -v %s:%s%s -v %s:%s -v %s:%s %s"
             % (
                 "" if config.vm_arch is None else " --platform linux/%s" % config.vm_arch,
+                file_limit,
                 self.run.vm,
                 self.container,
                 self.path_host,
