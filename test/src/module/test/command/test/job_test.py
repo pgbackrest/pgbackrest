@@ -316,6 +316,10 @@ def test_job_container():
         # The vm and the test are numbered from one and padded out so the list lines up
         assert_equal(job.description, "P2-T04/12 - vm=u24, module=common/error")
 
+        job = _job(config, _run(name="protocol/protocol", vm="u24"), vm_idx=1)
+        _, command_list, _ = _capture(job, lambda job: job.begin())
+        assert_in("--ulimit nofile=1048576", command_list[0])
+
         # An integration test starts its own containers and has nothing built for it, so neither is done here
         job = _job(config, _run(name="integration/all", type=TEST_TYPE_INTEGRATION, vm="u24", test_list=[1]))
 

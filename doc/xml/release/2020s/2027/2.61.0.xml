@@ -26,6 +26,21 @@
             </release-item>
 
             <release-item>
+                <github-pull-request id="2946"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="qinru.yao"/>
+                    <release-item-reviewer id="david.steele"/>
+                    <release-item-reviewer id="douglas.j.hunley"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix crash with high <br-option>process-max</br-option>.</p>
+
+                <p>The main process opens three file descriptors for each parallel process and could not wait for results on a descriptor of 1024 or higher. When the open file limit allowed these descriptors, setting <br-option>process-max</br-option> to approximately 340 or higher caused a crash with the error <quote>bit out of range 0 - FD_SETSIZE on fd_set</quote>.</p>
+            </release-item>
+
+            <release-item>
                 <github-pull-request id="2909"/>
 
                 <release-item-contributor-list>
