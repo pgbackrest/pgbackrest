@@ -9,6 +9,7 @@ Backup Manifest Handler
 
 #include "common/crypto/cipherBlock.h"
 #include "common/debug.h"
+#include "common/format/format.h"
 #include "common/log.h"
 #include "common/regExp.h"
 #include "common/type/json.h"
@@ -26,6 +27,7 @@ struct Manifest
 {
     ManifestPub pub;                                                // Publicly accessible variables
     StringList *ownerList;                                          // List of users/groups
+    CipherSpec *cipherSpec;                                         // Cipher spec for the files at format >= 6
 
     const String *fileUserDefault;                                  // Default file user name
     const String *fileGroupDefault;                                 // Default file group name
@@ -64,6 +66,7 @@ manifestNewInternal(void)
             .referenceList = strLstNew(),
         },
         .ownerList = strLstNew(),
+        .cipherSpec = cipherSpecNewNone(),
     };
 
     FUNCTION_TEST_RETURN(MANIFEST, this);
@@ -715,6 +718,10 @@ manifestNewLoad(IoRead *const read, const CipherSpec *const cipherSpec)
         this->pub.info = infoNewLoad(read, cipherSpec, manifestLoadCallback, &loadData);
         this->pub.data.backrestVersion = infoBackrestVersion(this->pub.info);
 
+        // Format >= 6 encrypts the files with the cipher spec that encrypts the manifest
+        if (manifestFormat(this) >= REPOSITORY_FORMAT_6)
+            manifestCipherSpecSet(this, cipherSpec);
+
         // Add the label to the reference list in case the manifest was created before 2.42 when the explicit reference list was
         // added. Most references are added when the file list is loaded but the current backup will never be referenced from a file
         // (the reference is assumed) so it must be added here.
@@ -848,6 +855,52 @@ manifestPathPg(const String *const manifestPath)
     }
 
     FUNCTION_TEST_RETURN(STRING, NULL);
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN const CipherSpec *
+manifestCipherSpec(const Manifest *const this)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(MANIFEST, this);
+    FUNCTION_TEST_END();
+
+    ASSERT(this != NULL);
+
+    // Format >= 6 does not store the cipher spec for the files in the manifest
+    if (manifestFormat(this) >= REPOSITORY_FORMAT_6)
+        FUNCTION_TEST_RETURN_CONST(CIPHER_SPEC, this->cipherSpec);
+
+    FUNCTION_TEST_RETURN_CONST(CIPHER_SPEC, infoCipherSpec(this->pub.info));
+}
+
+FN_EXTERN void
+manifestCipherSpecSet(Manifest *const this, const CipherSpec *const cipherSpec)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(MANIFEST, this);
+        FUNCTION_TEST_PARAM(CIPHER_SPEC, cipherSpec);
+    FUNCTION_TEST_END();
+
+    FUNCTION_AUDIT_IF(memContextCurrent() != objMemContext(this));  // Do not audit calls from within the object
+
+    ASSERT(this != NULL);
+
+    // Format >= 6 keeps the cipher spec for the files in memory only
+    if (manifestFormat(this) >= REPOSITORY_FORMAT_6)
+    {
+        MEM_CONTEXT_OBJ_BEGIN(this)
+        {
+            cipherSpecFree(this->cipherSpec);
+            this->cipherSpec = cipherSpec == NULL ? cipherSpecNewNone() : cipherSpecDupP(cipherSpec);
+        }
+        MEM_CONTEXT_OBJ_END();
+    }
+    // Else stored in the cipher section of the manifest
+    else
+        infoCipherSpecSet(this->pub.info, cipherSpec);
+
+    FUNCTION_TEST_RETURN_VOID();
 }
 
 /**********************************************************************************************************************************/
