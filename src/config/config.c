@@ -454,6 +454,33 @@ cfgOptionIdxDefaultValue(const ConfigOption optionId, const unsigned int optionI
 
 /**********************************************************************************************************************************/
 FN_EXTERN const String *
+cfgOptionFormatDefaultValue(const ConfigOption optionId)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(ENUM, optionId);
+    FUNCTION_TEST_END();
+
+    ASSERT(cfgInited());
+    ASSERT(optionId < CFG_OPTION_TOTAL);
+
+    FUNCTION_TEST_RETURN_CONST(STRING, configLocal->option[optionId].formatDefaultRaw);
+}
+
+FN_EXTERN unsigned int
+cfgOptionFormatDefault(const ConfigOption optionId)
+{
+    FUNCTION_TEST_BEGIN();
+        FUNCTION_TEST_PARAM(ENUM, optionId);
+    FUNCTION_TEST_END();
+
+    ASSERT(cfgInited());
+    ASSERT(optionId < CFG_OPTION_TOTAL);
+
+    FUNCTION_TEST_RETURN(UINT, configLocal->option[optionId].formatDefault);
+}
+
+/**********************************************************************************************************************************/
+FN_EXTERN const String *
 cfgOptionDisplayVar(const Variant *const value, const ConfigOptionType optionType)
 {
     FUNCTION_TEST_BEGIN();
@@ -635,7 +662,7 @@ cfgOptionIdxReset(const ConfigOption optionId, const unsigned int optionIdx)
 }
 
 /**********************************************************************************************************************************/
-// Error when an option with a minimum repository format is accessed before the format of its repo is set
+// Error when an option with a minimum repository format or a format default is accessed before the format of its repo is set
 static void
 cfgOptionIdxFormatCheck(const ConfigOption optionId, const unsigned int optionIdx)
 {
@@ -644,7 +671,7 @@ cfgOptionIdxFormatCheck(const ConfigOption optionId, const unsigned int optionId
         FUNCTION_TEST_PARAM(UINT, optionIdx);
     FUNCTION_TEST_END();
 
-    if (configLocal->option[optionId].format != 0 &&
+    if ((configLocal->option[optionId].format != 0 || configLocal->option[optionId].formatDefault != 0) &&
         (configLocal->repoFormat == NULL || configLocal->repoFormat[optionIdx] == 0))
     {
         THROW_FMT(
@@ -1207,7 +1234,7 @@ cfgRepoFormatSet(const unsigned int repoIdx, const unsigned int format)
 
     if (configLocal->repoFormat[repoIdx] == 0)
     {
-        // Unset options with a minimum format > format
+        // Unset options with a minimum format > format and set format defaults
         for (ConfigOption optionId = 0; optionId < CFG_OPTION_TOTAL; optionId++)
         {
             ConfigOptionData *const option = &configLocal->option[optionId];
@@ -1236,6 +1263,19 @@ cfgRepoFormatSet(const unsigned int repoIdx, const unsigned int format)
 
                 // Unset the option
                 *optionValue = (ConfigOptionValue){0};
+            }
+            // Else set the format default when format >= formatDefault and the option is not set
+            else if (option->valid && option->formatDefault != 0 && option->formatDefault <= format)
+            {
+                ConfigOptionValue *const optionValue = &option->index[repoIdx];
+
+                if (optionValue->source == cfgSourceDefault)
+                {
+                    optionValue->set = true;
+                    optionValue->value = option->formatDefaultValue;
+                    optionValue->display = option->formatDefaultRaw;
+                    optionValue->defaultValue = option->formatDefaultRaw;
+                }
             }
         }
 

@@ -165,6 +165,9 @@ def test_config_parse_option():
     type: string-id
     sequence: true
     format: 6
+    default:
+      format:
+        6: aes-256-cbc
 
   start-fast:
     section: global
@@ -219,9 +222,12 @@ def test_config_parse_option():
 
     assert_true(opt.sequence)
     assert_equal(opt.format, 6)
+    assert_equal(opt.default_value, None)
+    assert_equal((opt.format_default.format, opt.format_default.value), (6, "aes-256-cbc"))
 
-    # An option with no minimum repository format
+    # An option with no minimum repository format or format default
     assert_equal(_find(cfg.opt_list, "pg-path").format, None)
+    assert_equal(_find(cfg.opt_list, "pg-path").format_default, None)
 
     # An option that does not say where it can be configured can only be given on the command line, so it cannot be reset
     opt = _find(cfg.opt_list, "force")
@@ -258,6 +264,48 @@ def test_config_parse_option_error():
     assert_equal(
         _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    format: 5\n"),
         "option 'bogus' has invalid format '5'",
+    )
+    assert_equal(
+        _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    default:\n      bogus: x\n"),
+        "option 'bogus' default must be a scalar, a list, or a format map",
+    )
+    assert_equal(
+        _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    default:\n      format: 6\n"),
+        "option 'bogus' default format must be a map",
+    )
+    assert_equal(
+        _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    default:\n      format:\n        4: x\n"),
+        "option 'bogus' has invalid default format '4'",
+    )
+    assert_equal(
+        _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    default:\n      format:\n        5: x\n"),
+        "option 'bogus' default must have one format above 5",
+    )
+    assert_equal(
+        _error(
+            OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    default:\n      format:\n        6: x\n        7: y\n"
+        ),
+        "option 'bogus' default must have one format above 5",
+    )
+    assert_equal(
+        _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: pg\n    default:\n      format:\n        6: x\n"),
+        "option 'bogus' with a format default must be in group 'repo'",
+    )
+    assert_equal(
+        _error(
+            OPTION_STANZA
+            + "  bogus:\n    type: string\n    group: repo\n    depend:\n      option: stanza\n    default:\n      format:\n"
+            + "        6: x\n"
+        ),
+        "option 'bogus' with a format default cannot have a dependency",
+    )
+    assert_equal(
+        _error(
+            OPTION_STANZA
+            + "  bogus:\n    type: string\n    group: repo\n    command:\n      backup:\n        default:\n          format:\n"
+            + "            6: x\n"
+        ),
+        "option 'bogus' command 'backup' default cannot be per format",
     )
     assert_equal(
         _error(OPTION_STANZA + "  bogus:\n    type: string\n    group: repo\n    format: x\n"),

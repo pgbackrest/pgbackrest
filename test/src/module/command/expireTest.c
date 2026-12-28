@@ -3367,7 +3367,11 @@ testRun(void)
         HRN_STORAGE_PUT_EMPTY(storageRepoIdxWrite(1), STORAGE_REPO_BACKUP "/backup.history/2017/20171119-152138F.manifest.gz");
         HRN_STORAGE_PUT_EMPTY(storageRepoIdxWrite(1), STORAGE_REPO_BACKUP "/backup.history/2018/20181029-152138F.manifest.gz");
 
-        HRN_CFG_LOAD(cfgCmdExpire, argList);
+        // Backup history retention keeps the history manifests and their keys
+        StringList *const argListHistory = strLstDup(argList);
+        hrnCfgArgKeyRawFmt(
+            argListHistory, cfgOptRepoRetentionHistory, 2, "%u", (unsigned int)((timeNow - 1510000000) / SEC_PER_DAY));
+        HRN_CFG_LOAD(cfgCmdExpire, argListHistory);
 
         TEST_RESULT_VOID(cmdExpire(), "expire");
         TEST_RESULT_LOG(
@@ -3376,14 +3380,8 @@ testRun(void)
             "P00   INFO: repo2: remove backup key id 20181105-152138F");
         TEST_BACKUP_KEY_TOTAL(4);
 
-        // Backup history retention removes the history path and the history manifest
-        StringList *argListHistory = strLstDup(argList);
-        hrnCfgArgKeyRawFmt(
-            argListHistory, cfgOptRepoRetentionHistory, 2, "%u", (unsigned int)((timeNow - 1542640898) / SEC_PER_DAY) + 20);
-
-        StringList *argListHistoryDryRun = strLstDup(argListHistory);
-        hrnCfgArgRawBool(argListHistoryDryRun, cfgOptDryRun, true);
-        HRN_CFG_LOAD(cfgCmdExpire, argListHistoryDryRun);
+        // Backup history retention not set removes the history path and the history manifest
+        HRN_CFG_LOAD(cfgCmdExpire, argListDryRun);
 
         TEST_RESULT_VOID(cmdExpire(), "expire");
         TEST_RESULT_LOG(
@@ -3395,8 +3393,7 @@ testRun(void)
             "P00   INFO: [DRY-RUN] repo2: remove backup key id 20181029-152138F");
         TEST_BACKUP_KEY_TOTAL(4);
 
-        hrnCfgArgRawZ(argListHistory, cfgOptPgPath, TEST_PATH "/pg");
-        HRN_CFG_LOAD(cfgCmdBackup, argListHistory);
+        HRN_CFG_LOAD(cfgCmdBackup, argListBackup);
 
         TEST_RESULT_VOID(cmdExpire(), "expire via backup command");
         TEST_RESULT_LOG(
