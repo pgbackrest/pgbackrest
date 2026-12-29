@@ -179,8 +179,8 @@ manifestLoadCallback(void *const callbackData, const String *const section, cons
             {
                 file.blockIncrChecksumSize = (size_t)jsonReadUInt64(json);
 
-                // Checksum size must be <= XX_HASH_SIZE_MAX
-                if (file.blockIncrChecksumSize > XX_HASH_SIZE_MAX)
+                // Checksum size must be >= BLOCK_INCR_CHECKSUM_SIZE_MIN and <= XX_HASH_SIZE_MAX
+                if (file.blockIncrChecksumSize < BLOCK_INCR_CHECKSUM_SIZE_MIN || file.blockIncrChecksumSize > XX_HASH_SIZE_MAX)
                 {
                     THROW_FMT(
                         FormatError, "invalid block checksum size %zu for file '%s'", file.blockIncrChecksumSize, strZ(key));
