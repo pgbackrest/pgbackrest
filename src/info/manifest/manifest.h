@@ -244,17 +244,8 @@ manifestFormat(const Manifest *const this)
 }
 
 // Get cipher spec for the files this manifest describes, set the pass they are encrypted with
-FN_INLINE_ALWAYS const CipherSpec *
-manifestCipherSpec(const Manifest *const this)
-{
-    return infoCipherSpec(THIS_PUB(Manifest)->info);
-}
-
-FN_INLINE_ALWAYS void
-manifestCipherSpecSet(Manifest *const this, const CipherSpec *const cipherSpec)
-{
-    infoCipherSpecSet(THIS_PUB(Manifest)->info, cipherSpec);
-}
+FN_EXTERN const CipherSpec *manifestCipherSpec(const Manifest *this);
+FN_EXTERN void manifestCipherSpecSet(Manifest *this, const CipherSpec *cipherSpec);
 
 // Get manifest configuration and options
 FN_INLINE_ALWAYS const ManifestData *
