@@ -667,13 +667,15 @@ helpRender(void)
                             optionData[option.id].description, optionData[option.id].internal, option.beta, 0, true,
                             CONSOLE_WIDTH)));
 
-                // Output what the option is valid with, current and default values, and minimum repository format if they exist
+                // Output what the option is valid with, current and default values, format default, and minimum repository format
+                // if they exist
                 const String *const depend = optionData[option.id].depend;
                 const String *const defaultValue = helpRenderDefault(option.id);
                 const String *const value = helpRenderValue(option.id);
+                const String *const formatDefaultValue = cfgOptionFormatDefaultValue(option.id);
                 const unsigned int format = cfgParseOptionFormat(option.id);
 
-                if (value != NULL || defaultValue != NULL || format != 0 || depend != NULL)
+                if (value != NULL || defaultValue != NULL || formatDefaultValue != NULL || format != 0 || depend != NULL)
                 {
                     strCat(result, LF_STR);
 
@@ -724,6 +726,13 @@ helpRender(void)
                                     strCatFmt(result, "  %s: %s\n", cfgOptionGroupName(groupId, optionIdx), strZ(defaultValue));
                             }
                         }
+                    }
+
+                    if (formatDefaultValue != NULL)
+                    {
+                        strCatFmt(
+                            result, "default (repository format %u or higher): %s\n", cfgOptionFormatDefault(option.id),
+                            strZ(formatDefaultValue));
                     }
 
                     if (format != 0)

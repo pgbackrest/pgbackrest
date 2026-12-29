@@ -1876,12 +1876,13 @@ testRun(void)
         TEST_RESULT_UINT(cipherSpecType(cfgCipherSpecMainIdx(0)), cipherTypeNone, "no cipher spec when repo is not encrypted");
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("option with a minimum repository format");
+        TEST_TITLE("option with a minimum repository format or a format default");
 
         argList = strLstNew();
         strLstAddZ(argList, TEST_BACKREST_EXE);
         hrnCfgArgRawZ(argList, cfgOptStanza, "db");
         hrnCfgArgRawNegate(argList, cfgOptConfig);
+        hrnCfgArgKeyRawZ(argList, cfgOptRepoRetentionHistory, 4, "10");
         hrnCfgArgKeyRawStrId(argList, cfgOptRepoCipherType, 1, cipherTypeAes256Cbc);
         hrnCfgEnvKeyRawZ(cfgOptRepoCipherRotate, 1, "30d");
         hrnCfgArgKeyRawStrId(argList, cfgOptRepoCipherType, 2, cipherTypeAes256Cbc);
@@ -1924,6 +1925,18 @@ testRun(void)
 
         TEST_RESULT_VOID(cfgRepoFormatSet(2, 5), "repo3 format 5");
         TEST_RESULT_BOOL(cfgOptionIdxTest(cfgOptRepoCipherRotate, 2), false, "repo3-cipher-rotate default is not set");
+
+        TEST_RESULT_UINT(cfgOptionFormatDefault(cfgOptRepoRetentionHistory), 6, "repo-retention-history format default format");
+        TEST_RESULT_STR_Z(cfgOptionFormatDefaultValue(cfgOptRepoRetentionHistory), "0", "repo-retention-history format default");
+        TEST_RESULT_BOOL(cfgOptionIdxTest(cfgOptRepoRetentionHistory, 0), false, "repo1-retention-history is not set");
+        TEST_RESULT_UINT(cfgOptionIdxUInt(cfgOptRepoRetentionHistory, 1), 0, "repo2-retention-history is format default");
+        TEST_RESULT_UINT(cfgOptionIdxSource(cfgOptRepoRetentionHistory, 1), cfgSourceDefault, "repo2-retention-history source");
+        TEST_RESULT_STR_Z(cfgOptionIdxDisplay(cfgOptRepoRetentionHistory, 1), "0", "repo2-retention-history display");
+        TEST_ERROR(
+            cfgOptionIdxTest(cfgOptRepoRetentionHistory, 3), AssertError,
+            "repository format must be set before accessing option 'repo4-retention-history'");
+        TEST_RESULT_VOID(cfgRepoFormatSet(3, 6), "repo4 format 6");
+        TEST_RESULT_UINT(cfgOptionIdxUInt(cfgOptRepoRetentionHistory, 3), 10, "repo4-retention-history is set");
 
         hrnCfgEnvKeyRemoveRaw(cfgOptRepoCipherRotate, 1);
         hrnCfgEnvKeyRemoveRaw(cfgOptRepoCipherPass, 1);

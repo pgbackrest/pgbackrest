@@ -59,6 +59,9 @@ typedef struct ConfigOptionData
     bool sequence;                                                  // Is there a sequence?
     unsigned int groupId;                                           // Id if in a group
     unsigned int format;                                            // Minimum repository format, 0 if none
+    unsigned int formatDefault;                                     // Minimum repository format for the format default, 0 if none
+    ConfigOptionValueType formatDefaultValue;                       // Default at the format default format
+    const String *formatDefaultRaw;                                 // Default at the format default format as a string
     ConfigOptionDataType dataType;                                  // Underlying data type
     ConfigOptionValue *index;                                       // List of indexed values (only 1 unless the option is indexed)
     const String **indexName;                                       // Index names (e.g. repo1-path, repo2-path)
@@ -117,6 +120,10 @@ Option Functions
 ***********************************************************************************************************************************/
 // Option default - should only be called by the help command
 FN_EXTERN const String *cfgOptionIdxDefaultValue(ConfigOption optionId, unsigned int optionIdx);
+
+// Option format default and the minimum repository format for it, NULL and 0 if none
+FN_EXTERN const String *cfgOptionFormatDefaultValue(ConfigOption optionId);
+FN_EXTERN unsigned int cfgOptionFormatDefault(ConfigOption optionId);
 
 // Format a variant for display using the supplied option type. cfgOptionDisplay()/cfgOptionIdxDisplay() should be used whenever
 // possible, but sometimes the variant needs to be manipulated before being formatted.

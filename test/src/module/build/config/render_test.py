@@ -157,7 +157,10 @@ OPTION = """  annotation:
     section: global
     group: repo
     type: path
-    default: /var/lib/pgbackrest
+    default:
+      format:
+        5: /var/lib/pgbackrest
+        6: /var/lib/pgbackrest6
 
   repo-storage-port:
     section: global
@@ -565,6 +568,16 @@ def test_config_render_optional():
                         PARSE_RULE_VAL_STRID(azure),
                         PARSE_RULE_VAL_INT(443),
                     ),""",
+        parse,
+    )
+
+    # A default at a minimum repository format, with its value in the table for its type
+    assert_in(
+        """                PARSE_RULE_OPTIONAL_FORMAT_DEFAULT
+                (
+                    PARSE_RULE_VAL_FORMAT(6),
+                    PARSE_RULE_VAL_STR(QT_FS_var_FS_lib_FS_pgbackrest6_QT),
+                ),""",
         parse,
     )
 

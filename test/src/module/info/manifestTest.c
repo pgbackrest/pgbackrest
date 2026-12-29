@@ -1999,6 +1999,16 @@ testRun(void)
         TEST_ERROR(
             manifestNewLoad(ioBufferReadNew(BUFSTRDEF("[target:file]\npg_data/bogus={\"timestamp\":0}")), cipherSpecNewNone()),
             FormatError, "missing size for file 'pg_data/bogus'");
+        TEST_ERROR(
+            manifestNewLoad(
+                ioBufferReadNew(BUFSTRDEF("[target:file]\npg_data/bogus={\"bi\":1,\"bic\":17,\"size\":0,\"timestamp\":0}")),
+                cipherSpecNewNone()),
+            FormatError, "invalid block checksum size 17 for file 'pg_data/bogus'");
+        TEST_ERROR(
+            manifestNewLoad(
+                ioBufferReadNew(BUFSTRDEF("[target:file]\npg_data/bogus={\"bi\":1,\"bic\":0,\"size\":0,\"timestamp\":0}")),
+                cipherSpecNewNone()),
+            FormatError, "invalid block checksum size 0 for file 'pg_data/bogus'");
     }
 
     // *****************************************************************************************************************************

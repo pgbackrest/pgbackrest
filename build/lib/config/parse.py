@@ -15,7 +15,7 @@ import os
 
 from common.error import ToolError, check
 from common.storage import file_read
-from common.yaml import YamlMap, yaml_bool, yaml_load, yaml_map_empty
+from common.yaml import YamlMap, yaml_bool, yaml_load, yaml_map_dict, yaml_map_empty
 
 # Command roles. A role is a process that carries out part of a command, and main is the process the user started. The order here is
 # the order the roles are rendered in.
@@ -135,6 +135,15 @@ class BldCfgOptionDefault:
 
 
 ####################################################################################################################################
+class BldCfgOptionFormatDefault:
+    """A default at a minimum repository format."""
+
+    def __init__(self, format, value):
+        self.format = format
+        self.value = value
+
+
+####################################################################################################################################
 class BldCfgOptionDepend:
     """A dependency on another option."""
 
@@ -188,6 +197,7 @@ class BldCfgOption:
         self.default_value = None
         self.group = None  # Option group, if any
         self.format = None  # Minimum repository format, if any
+        self.format_default = None  # Default at a minimum repository format, if any
         self.secure = False  # Does the option contain a secret?
         self.depend = None
         self.allow_list = None
@@ -352,6 +362,32 @@ def _default(default_raw):
 
 
 ####################################################################################################################################
+def _default_format(default_raw, name):
+    """Parse a default per minimum repository format, which is returned as the default and the format default.
+
+    The default at the base format is the default of the option. The default at the one format above it is the format default."""
+
+    default_map = yaml_map_dict(default_raw, "option '%s' default" % name)
+    check(list(default_map) == ["format"], "option '%s' default must be a scalar, a list, or a format map" % name)
+
+    default = None
+    format_default = None
+
+    for format, value in yaml_map_dict(default_map["format"], "option '%s' default format" % name).items():
+        check(format.isdigit() and int(format) >= _FORMAT_BASE, "option '%s' has invalid default format '%s'" % (name, format))
+
+        if int(format) == _FORMAT_BASE:
+            default = BldCfgOptionDefault(value=value)
+        else:
+            check(format_default is None, "option '%s' default must have one format above %u" % (name, _FORMAT_BASE))
+            format_default = BldCfgOptionFormatDefault(int(format), value)
+
+    check(format_default is not None, "option '%s' default must have one format above %u" % (name, _FORMAT_BASE))
+
+    return default, format_default
+
+
+####################################################################################################################################
 def _depend(depend_raw, opt_list):
     """Parse a dependency, which is either the dependency or the name of an option to take it from."""
 
@@ -477,6 +513,7 @@ def _option_command_list(opt_cmd_raw, cmd_list, opt_list, name):
                 elif key == "depend":
                     cmd.depend = _depend(value, opt_list)
                 elif key == "default":
+                    check(not isinstance(value, YamlMap), "%s command '%s' default cannot be per format" % (name, opt_cmd))
                     cmd.default_value = _default(value)
                 elif key == "internal":
                     cmd.internal = yaml_bool(value, "%s command '%s' internal" % (name, opt_cmd))
@@ -542,7 +579,11 @@ def _option_list_raw(opt_raw, cmd_list, opt_grp_list):
             elif key == "command-role":
                 opt.cmd_role_list = _command_role(value, "option '%s'" % name)
             elif key == "default":
-                opt.default_value = _default(value)
+                # A map is a default per minimum repository format
+                if isinstance(value, YamlMap):
+                    opt.default_value, opt.format_default = _default_format(value, name)
+                else:
+                    opt.default_value = _default(value)
             elif key == "depend":
                 opt.depend = _depend(value, result)
             elif key == "deprecate":
@@ -611,6 +652,22 @@ def _option_list_raw(opt_raw, cmd_list, opt_grp_list):
                 opt.cmd_list = sorted(
                     (BldCfgOptionCommand(cmd.name) for cmd in cmd_list if cmd.name not in (CMD_HELP, CMD_VERSION)),
                     key=lambda cmd: cmd.name,
+                )
+
+        # Only an option in the repo group with no dependency or sequence can have a format default. The format default must be in
+        # the allow list of the option and of each command.
+        if opt.format_default is not None:
+            check(opt.group == OPT_GRP_REPO, "option '%s' with a format default must be in group '%s'" % (name, OPT_GRP_REPO))
+            check(opt.depend is None, "option '%s' with a format default cannot have a dependency" % name)
+            check(
+                not opt.sequence and not any(cmd.sequence for cmd in opt.cmd_list),
+                "option '%s' with a format default cannot have a sequence" % name,
+            )
+
+            for allow_list in [opt.allow_list] + [cmd.allow_list for cmd in opt.cmd_list]:
+                check(
+                    allow_list is None or opt.format_default.value in [allow.value for allow in allow_list],
+                    "option '%s' format default '%s' is not in the allow list" % (name, opt.format_default.value),
                 )
 
         # Only an option that can be written in the configuration file can be reset, which is what removes it again
