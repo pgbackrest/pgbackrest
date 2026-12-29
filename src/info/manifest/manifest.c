@@ -891,8 +891,11 @@ manifestCipherSpecSet(Manifest *const this, const CipherSpec *const cipherSpec)
     {
         MEM_CONTEXT_OBJ_BEGIN(this)
         {
-            cipherSpecFree(this->cipherSpec);
+            // Copy the cipher spec passed, then free the prior cipher spec. The cipher spec passed may be the prior cipher spec.
+            CipherSpec *const cipherSpecPrior = this->cipherSpec;
+
             this->cipherSpec = cipherSpec == NULL ? cipherSpecNewNone() : cipherSpecDupP(cipherSpec);
+            cipherSpecFree(cipherSpecPrior);
         }
         MEM_CONTEXT_OBJ_END();
     }

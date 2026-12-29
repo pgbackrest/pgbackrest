@@ -1512,6 +1512,8 @@ testRun(void)
         TEST_RESULT_UINT(manifestFormat(manifest), REPOSITORY_FORMAT_6, "check manifest format");
 
         TEST_RESULT_STR_Z(strNewBuf(cipherSpecPass(manifestCipherSpec(manifest))), "x", "cipher spec for files is manifest key");
+        TEST_RESULT_VOID(manifestCipherSpecSet(manifest, manifestCipherSpec(manifest)), "set cipher spec for files to itself");
+        TEST_RESULT_STR_Z(strNewBuf(cipherSpecPass(manifestCipherSpec(manifest))), "x", "cipher spec for files unchanged");
         TEST_RESULT_VOID(manifestCipherSpecSet(manifest, NULL), "clear cipher spec for files");
         TEST_RESULT_UINT(cipherSpecType(manifestCipherSpec(manifest)), cipherTypeNone, "no cipher spec for files");
 
