@@ -96,6 +96,9 @@
                 <commit subject="Remove backup set keys no longer used by retained backups.">
                     <github-pull-request id="2944"/>
                 </commit>
+                <commit subject="Encrypt backup set files with the backup set key at format 6.">
+                    <github-pull-request id="2968"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>
