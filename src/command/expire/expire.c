@@ -1100,14 +1100,18 @@ removeExpiredHistory(const InfoBackup *const infoBackup, const unsigned int repo
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
-        if (cfgOptionIdxTest(cfgOptRepoRetentionHistory, repoIdx))
+        const time_t timeNow = time(NULL);
+
+        // Retention >= days since the epoch retains all history
+        if (cfgOptionIdxTest(cfgOptRepoRetentionHistory, repoIdx) &&
+            cfgOptionIdxUInt(cfgOptRepoRetentionHistory, repoIdx) < (unsigned int)(timeNow / SEC_PER_DAY))
         {
             // Get current backups in backup.info - these will not be expired
             const StringList *const currentBackupList = strLstSort(infoBackupDataLabelList(infoBackup, NULL), sortOrderDesc);
 
             // If the full backup history manifests are expired, we should expire diff and incr too. So, format the oldest full
             // backup label to retain.
-            const time_t minTimestamp = time(NULL) - (time_t)(cfgOptionIdxUInt(cfgOptRepoRetentionHistory, repoIdx) * SEC_PER_DAY);
+            const time_t minTimestamp = timeNow - (time_t)cfgOptionIdxUInt(cfgOptRepoRetentionHistory, repoIdx) * SEC_PER_DAY;
             const String *const minBackupLabel = backupLabelFormat(backupTypeFull, NULL, minTimestamp);
 
             // Get the years of current backups

@@ -66,6 +66,19 @@
 
                 <p>The block checksum size of a file was not checked when the manifest was loaded. A size greater than 16 overflowed the stack when the block map was read by the <cmd>restore</cmd>, <cmd>backup</cmd>, or <cmd>manifest</cmd> command and a size of zero caused a division by zero. The manifest load now errors when the size is less than 6 or greater than 16.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2972"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix <cmd>expire</cmd> error with a large <br-option>repo-retention-history</br-option>.</p>
+
+                <p>The <cmd>expire</cmd> command failed with the error <quote>buffer overflow</quote> when <br-option>repo-retention-history</br-option> was more than about 1,080,000 days, including the maximum of 9999999. All history is now retained when <br-option>repo-retention-history</br-option> is the same as or more than the days since 1970.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>
