@@ -336,6 +336,20 @@ testRun(void)
             " to the maximum.");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("retention-incr warning - expire command");
+
+        argList = strLstNew();
+        hrnCfgArgRawZ(argList, cfgOptStanza, "db");
+        hrnCfgArgRawNegate(argList, cfgOptLogTimestamp);
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncrType, "diff");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionFull, "1");
+        HRN_CFG_LOAD(cfgCmdExpire, argList, .comment = "load config for retention warning");
+
+        TEST_RESULT_LOG(
+            "P00   WARN: option 'repo1-retention-incr' is not set for 'repo1-retention-incr-type=diff', incremental backups will"
+            " only expire with the backups they depend on");
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("no warning - expire command");
 
         argList = strLstNew();
@@ -344,6 +358,8 @@ testRun(void)
         hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchiveType, "diff");
         hrnCfgArgRawZ(argList, cfgOptRepoRetentionArchive, "3");
         hrnCfgArgRawZ(argList, cfgOptRepoRetentionDiff, "2");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncrType, "diff");
+        hrnCfgArgRawZ(argList, cfgOptRepoRetentionIncr, "2");
         hrnCfgArgRawZ(argList, cfgOptRepoRetentionFull, "1");
         HRN_CFG_LOAD(cfgCmdExpire, argList, .comment = "all retention settings set - no warning");
 

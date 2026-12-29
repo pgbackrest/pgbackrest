@@ -197,6 +197,22 @@ cfgLoadUpdateOption(void)
         }
     }
 
+    // Warn when repo-retention-incr-type is set but repo-retention-incr is not
+    if (!cfgCommandHelp() && cfgOptionValid(cfgOptRepoRetentionIncrType))
+    {
+        for (unsigned int optionIdx = 0; optionIdx < cfgOptionGroupIdxTotal(cfgOptGrpRepo); optionIdx++)
+        {
+            if (cfgOptionIdxSource(cfgOptRepoRetentionIncrType, optionIdx) != cfgSourceDefault &&
+                !cfgOptionIdxTest(cfgOptRepoRetentionIncr, optionIdx))
+            {
+                LOG_WARN_FMT(
+                    "option '%s' is not set for '%s=%s', incremental backups will only expire with the backups they depend on",
+                    cfgOptionIdxName(cfgOptRepoRetentionIncr, optionIdx), cfgOptionIdxName(cfgOptRepoRetentionIncrType, optionIdx),
+                    strZ(cfgOptionIdxDisplay(cfgOptRepoRetentionIncrType, optionIdx)));
+            }
+        }
+    }
+
     // If archive retention is valid for the command, then set archive settings
     if (cfgOptionValid(cfgOptRepoRetentionArchive))
     {

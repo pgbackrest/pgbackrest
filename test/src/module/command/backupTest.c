@@ -4155,9 +4155,8 @@ testRun(void)
             cipherBlockFilterGroupAdd(ioReadFilterGroup(storageReadIo(read)), cipherModeDecrypt, cipherSpecManifest);
             ioFilterGroupAdd(ioReadFilterGroup(storageReadIo(read)), decompressFilterP(compressTypeGz));
 
-            TEST_RESULT_UINT(
-                cipherSpecType(manifestCipherSpec(manifestNewLoad(storageReadIo(read), cipherSpecManifest))), cipherTypeNone,
-                "history manifest has no file passphrase");
+            TEST_RESULT_BOOL(
+                strstr(strZ(strNewBuf(storageGetP(read))), "[cipher]") == NULL, true, "history manifest has no cipher section");
         }
 
         // -------------------------------------------------------------------------------------------------------------------------
@@ -4507,13 +4506,18 @@ testRun(void)
             const String *const backupLabel = STRDEF("20191108-080000F_20191111-052640I");
             const CipherSpec *const cipherSpecManifest = infoBackupCipherSpecManifest(infoBackup, backupLabel);
 
-            const Manifest *const manifest = manifestLoadFile(
-                storageRepo(), strNewFmt(STORAGE_REPO_BACKUP "/%s/" BACKUP_MANIFEST_FILE, strZ(backupLabel)), cipherSpecManifest);
+            const String *const manifestFile = strNewFmt(STORAGE_REPO_BACKUP "/%s/" BACKUP_MANIFEST_FILE, strZ(backupLabel));
+            const Manifest *const manifest = manifestLoadFile(storageRepo(), manifestFile, cipherSpecManifest);
 
-            TEST_RESULT_UINT(cipherSpecType(manifestCipherSpec(manifest)), cipherTypeAes256Cbc, "manifest stores file key");
             TEST_RESULT_BOOL(
-                bufEq(cipherSpecPass(manifestCipherSpec(manifest)), cipherSpecPass(cipherSpecManifest)), false,
-                "file key is not manifest key");
+                bufEq(cipherSpecPass(manifestCipherSpec(manifest)), cipherSpecPass(cipherSpecManifest)), true,
+                "file key is manifest key");
+
+            StorageRead *const read = storageNewReadP(storageRepo(), manifestFile);
+            cipherBlockFilterGroupAdd(ioReadFilterGroup(storageReadIo(read)), cipherModeDecrypt, cipherSpecManifest);
+
+            TEST_RESULT_BOOL(
+                strstr(strZ(strNewBuf(storageGetP(read))), "[cipher]") == NULL, true, "manifest has no cipher section");
         }
     }
 

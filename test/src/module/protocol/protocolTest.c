@@ -1,6 +1,9 @@
 /***********************************************************************************************************************************
 Test Protocol
 ***********************************************************************************************************************************/
+#include <fcntl.h>
+#include <sys/select.h>
+
 #include "common/io/bufferRead.h"
 #include "common/io/bufferWrite.h"
 #include "common/io/fdRead.h"
@@ -1127,6 +1130,10 @@ testRun(void)
                 TEST_RESULT_UINT(protocolServerRequest(server).id, strIdFromZ("c-three"), "c-three command get");
                 TEST_RESULT_VOID(protocolServerError(server, 39, STRDEF("very serious error"), STRDEF("stack")), "error put");
 
+                // Command with disconnect
+                TEST_RESULT_UINT(protocolServerRequest(server).id, strIdFromZ("c-four"), "c-four command get");
+                TEST_RESULT_INT(close(HRN_FORK_CHILD_WRITE_FD()), 0, "disconnect");
+
                 // Wait for exit
                 TEST_RESULT_UINT(protocolServerRequest(server).id, PROTOCOL_COMMAND_EXIT, "wait for exit");
             }
@@ -1143,13 +1150,21 @@ testRun(void)
 
                 // Add client
                 ProtocolClient *client[HRN_FORK_CHILD_MAX];
+                int clientReadFd[HRN_FORK_CHILD_MAX];
 
                 for (unsigned int clientIdx = 0; clientIdx < HRN_FORK_PROCESS_TOTAL(); clientIdx++)
                 {
+                    // Duplicate the read fd to a descriptor >= FD_SETSIZE
+                    clientReadFd[clientIdx] = fcntl(HRN_FORK_PARENT_READ_FD(clientIdx), F_DUPFD, FD_SETSIZE);
+                    TEST_RESULT_BOOL(
+                        clientReadFd[clientIdx] >= FD_SETSIZE, true,
+                        zNewFmt("client %u read fd at or above FD_SETSIZE", clientIdx));
+
                     TEST_ASSIGN(
                         client[clientIdx],
                         protocolClientNew(
-                            strNewFmt("local client %u", clientIdx), STRDEF("test"), HRN_FORK_PARENT_READ(clientIdx),
+                            strNewFmt("local client %u", clientIdx), STRDEF("test"),
+                            ioFdReadNewOpen(strNewFmt("local client %u read", clientIdx), clientReadFd[clientIdx], 2000),
                             HRN_FORK_PARENT_WRITE(clientIdx)),
                         zNewFmt("local client %u new", clientIdx));
                     TEST_RESULT_VOID(
@@ -1194,11 +1209,21 @@ testRun(void)
                 job = protocolParallelJobNew(varNewStr(STRDEF("job3")), command, param);
                 TEST_RESULT_VOID(lstAdd(data.jobList, &job), "add job");
 
+                job = protocolParallelJobNew(varNewStr(STRDEF("job4")), strIdFromZ("c-four"), NULL);
+                TEST_RESULT_VOID(lstAdd(data.jobList, &job), "add job");
+
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("process jobs with no result");
 
                 TEST_RESULT_INT(protocolParallelProcess(parallel), 0, "process jobs");
                 TEST_RESULT_PTR(protocolParallelResult(parallel), NULL, "check no result");
+
+                // -----------------------------------------------------------------------------------------------------------------
+                TEST_TITLE("error on closed fd");
+
+                TEST_RESULT_INT(close(clientReadFd[0]), 0, "close client read fd");
+                TEST_ERROR(protocolParallelProcess(parallel), AssertError, "invalid read descriptor for parallel client 1");
+                TEST_RESULT_INT(dup2(HRN_FORK_PARENT_READ_FD(0), clientReadFd[0]), clientReadFd[0], "restore client read fd");
 
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("result for job 2");
@@ -1233,6 +1258,18 @@ testRun(void)
                 TEST_RESULT_PTR(protocolParallelResult(parallel), NULL, "check no more results");
 
                 // -----------------------------------------------------------------------------------------------------------------
+                TEST_TITLE("disconnect for job 4");
+
+                TEST_RESULT_INT(protocolParallelProcess(parallel), 1, "process jobs");
+
+                TEST_ASSIGN(job, protocolParallelResult(parallel), "get result");
+                TEST_RESULT_STR_Z(varStr(protocolParallelJobKey(job)), "job4", "check key is job4");
+                TEST_RESULT_INT(protocolParallelJobErrorCode(job), errorTypeCode(&FormatError), "check error code");
+                TEST_RESULT_STR_Z(protocolParallelJobErrorMessage(job), "unexpected EOF", "check error message");
+
+                TEST_RESULT_PTR(protocolParallelResult(parallel), NULL, "check no more results");
+
+                // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("process jobs with no result");
 
                 TEST_RESULT_INT(protocolParallelProcess(parallel), 0, "process jobs");
@@ -1263,10 +1300,13 @@ testRun(void)
                 TEST_RESULT_VOID(protocolParallelFree(parallel), "free parallel");
 
                 // -----------------------------------------------------------------------------------------------------------------
-                TEST_TITLE("process zero jobs");
+                TEST_TITLE("process zero jobs with maximum timeout");
 
                 data = (TestParallelJobCallback){.jobList = lstNewP(sizeof(ProtocolParallelJob *))};
-                TEST_ASSIGN(parallel, protocolParallelNew(2000, testParallelJobCallback, &data), "create parallel");
+                TEST_ERROR(
+                    protocolParallelNew((TimeMSec)INT_MAX + 1, testParallelJobCallback, &data), AssertError,
+                    "assertion 'timeout <= INT_MAX' failed");
+                TEST_ASSIGN(parallel, protocolParallelNew(INT_MAX, testParallelJobCallback, &data), "create parallel");
                 TEST_RESULT_VOID(protocolParallelClientAdd(parallel, client[0]), "add client");
 
                 TEST_RESULT_INT(protocolParallelProcess(parallel), 0, "process zero jobs");
@@ -1278,7 +1318,10 @@ testRun(void)
                 TEST_TITLE("free clients");
 
                 for (unsigned int clientIdx = 0; clientIdx < HRN_FORK_PROCESS_TOTAL(); clientIdx++)
+                {
                     TEST_RESULT_VOID(protocolClientFree(client[clientIdx]), zNewFmt("free client %u", clientIdx));
+                    TEST_RESULT_INT(close(clientReadFd[clientIdx]), 0, zNewFmt("close client %u read fd", clientIdx));
+                }
             }
             HRN_FORK_PARENT_END();
         }

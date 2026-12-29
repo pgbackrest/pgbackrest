@@ -241,9 +241,13 @@ cmdBackup(void)
             manifest, cfgOptionBool(cfgOptDelta), backupTime(backupData, true),
             compressTypeEnum(cfgOptionStrId(cfgOptCompressType)));
 
-        // Build an incremental backup if type is not full (manifestPrior will be freed in this call)
-        if (!backupBuildIncr(manifest, manifestPrior, backupStartResult.walSegmentName))
+        // Build an incremental backup if type is not full (manifestPrior will be freed in this call). A full backup at format < 6
+        // generates a cipher spec for its files.
+        if (!backupBuildIncr(manifest, manifestPrior, backupStartResult.walSegmentName) &&
+            manifestFormat(manifest) < REPOSITORY_FORMAT_6)
+        {
             manifestCipherSpecSet(manifest, cipherSpecGen(cfgOptionStrId(cfgOptRepoCipherType), manifestFormat(manifest)));
+        }
 
         // Set delta if it is not already set and the manifest requires it
         if (!cfgOptionBool(cfgOptDelta) && varBool(manifestData(manifest)->backupOptionDelta))
@@ -257,7 +261,7 @@ cmdBackup(void)
                 backupLabelCreate(
                     (BackupType)cfgOptionStrId(cfgOptType), manifestData(manifest)->backupLabelPrior, timestampStart));
 
-            // Format >= 6 stores a manifest key for a new backup set in backup.info before a manifest is encrypted with it
+            // Format >= 6 stores a key for a new backup set in backup.info before a manifest or file is encrypted with it
             if (manifestFormat(manifest) >= REPOSITORY_FORMAT_6 && manifestData(manifest)->backupType == backupTypeFull &&
                 cfgOptionStrId(cfgOptRepoCipherType) != cipherTypeNone)
             {
@@ -270,6 +274,10 @@ cmdBackup(void)
 
         // Key for the manifest of the backup
         const CipherSpec *const cipherSpecManifest = infoBackupCipherSpecManifest(infoBackup, manifestData(manifest)->backupLabel);
+
+        // Format >= 6 encrypts the files with the key for the manifest
+        if (manifestFormat(manifest) >= REPOSITORY_FORMAT_6)
+            manifestCipherSpecSet(manifest, cipherSpecManifest);
 
         // Save the manifest before processing starts
         backupManifestSaveCopy(manifest, cipherSpecManifest, false);
