@@ -779,6 +779,36 @@ testRun(void)
         TEST_RESULT_INT(storageGetProcess(ioBufferWriteNew(bufNew(0))), 1, "get missing latest link");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("get encrypted format 6 backup_label");
+
+        // Format 6 manifest with no cipher section and a file encrypted with the backup set key
+        HRN_INFO_PUT(
+            storageFixture, STORAGE_PATH_BACKUP "/test/20200102-000000F/" BACKUP_MANIFEST_FILE,
+            "[backup:db]\n"
+            "db-catalog-version=201909212\n"
+            "db-control-version=1201\n"
+            "db-id=1\n"
+            "db-system-id=6846378200844646865\n"
+            "db-version=\"12\"\n"
+            "\n"
+            "[backup:target]\n"
+            "pg_data={\"path\":\"/var/lib/pgsql/12/data\",\"type\":\"path\"}\n",
+            .format = REPOSITORY_FORMAT_6, .cipherSpec = cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("custom7")));
+        HRN_STORAGE_PUT(
+            storageFixture, STORAGE_PATH_BACKUP "/test/20200102-000000F/pg_data/backup_label", backupLabelBuffer,
+            .cipherSpec = cipherSpecNewP(cipherTypeAes256Cbc, BUFSTRDEF("custom7"), .digest = hashTypeSha256));
+
+        argList = strLstNew();
+        hrnCfgArgRawZ(argList, cfgOptRepoPath, TEST_PATH "/repo");
+        hrnCfgArgRawStrId(argList, cfgOptRepoCipherType, cipherTypeAes256Cbc);
+        strLstAddZ(argList, STORAGE_PATH_BACKUP "/test/20200102-000000F/pg_data/backup_label");
+        HRN_CFG_LOAD(cfgCmdRepoGet, argList);
+
+        writeBuffer = bufNew(0);
+        TEST_RESULT_INT(storageGetProcess(ioBufferWriteNew(writeBuffer)), 0, "get");
+        TEST_RESULT_BOOL(bufEq(writeBuffer, backupLabelBuffer), true, "get matches put");
+
+        // -------------------------------------------------------------------------------------------------------------------------
         // Reset env
         hrnCfgEnvKeyRemoveRaw(cfgOptRepoCipherPass, 1);
         hrnCfgEnvKeyRemoveRaw(cfgOptRepoCipherPass, 2);
