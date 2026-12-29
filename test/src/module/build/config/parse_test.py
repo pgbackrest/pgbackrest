@@ -165,9 +165,17 @@ def test_config_parse_option():
     type: string-id
     sequence: true
     format: 6
+
+  repo-type:
+    section: global
+    group: repo
+    type: string-id
+    allow-list:
+      - posix
+      - s3
     default:
       format:
-        6: aes-256-cbc
+        6: s3
 
   start-fast:
     section: global
@@ -189,7 +197,7 @@ def test_config_parse_option():
     # Options are sorted, whatever order they were declared in
     assert_equal(
         [opt.name for opt in cfg.opt_list],
-        ["buffer-size", "force", "online", "pg-path", "repo-cipher-type", "stanza", "start-fast"],
+        ["buffer-size", "force", "online", "pg-path", "repo-cipher-type", "repo-type", "stanza", "start-fast"],
     )
 
     opt = _find(cfg.opt_list, "buffer-size")
@@ -222,8 +230,12 @@ def test_config_parse_option():
 
     assert_true(opt.sequence)
     assert_equal(opt.format, 6)
+
+    # An option with a format default that is in the allow list
+    opt = _find(cfg.opt_list, "repo-type")
+
     assert_equal(opt.default_value, None)
-    assert_equal((opt.format_default.format, opt.format_default.value), (6, "aes-256-cbc"))
+    assert_equal((opt.format_default.format, opt.format_default.value), (6, "s3"))
 
     # An option with no minimum repository format or format default
     assert_equal(_find(cfg.opt_list, "pg-path").format, None)
@@ -298,6 +310,20 @@ def test_config_parse_option_error():
             + "        6: x\n"
         ),
         "option 'bogus' with a format default cannot have a dependency",
+    )
+    assert_equal(
+        _error(
+            OPTION_STANZA + "  bogus:\n    type: string-id\n    group: repo\n    sequence: true\n    default:\n      format:\n"
+            "        6: x\n"
+        ),
+        "option 'bogus' with a format default cannot have a sequence",
+    )
+    assert_equal(
+        _error(
+            OPTION_STANZA + "  bogus:\n    type: string-id\n    group: repo\n    allow-list:\n      - y\n    default:\n"
+            "      format:\n        6: x\n"
+        ),
+        "option 'bogus' format default 'x' is not in the allow list",
     )
     assert_equal(
         _error(

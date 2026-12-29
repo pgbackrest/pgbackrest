@@ -637,11 +637,6 @@ def _option_list_raw(opt_raw, cmd_list, opt_grp_list):
         if opt.format is not None:
             check(opt.group == OPT_GRP_REPO, "option '%s' with a format must be in group '%s'" % (name, OPT_GRP_REPO))
 
-        # Only an option in the repo group with no dependency can have a format default
-        if opt.format_default is not None:
-            check(opt.group == OPT_GRP_REPO, "option '%s' with a format default must be in group '%s'" % (name, OPT_GRP_REPO))
-            check(opt.depend is None, "option '%s' with a format default cannot have a dependency" % name)
-
         # An inherited option already has these set from the option it inherited from
         if not inherit_found:
             # An option that does not say where it can be configured can only be given on the command line
@@ -657,6 +652,22 @@ def _option_list_raw(opt_raw, cmd_list, opt_grp_list):
                 opt.cmd_list = sorted(
                     (BldCfgOptionCommand(cmd.name) for cmd in cmd_list if cmd.name not in (CMD_HELP, CMD_VERSION)),
                     key=lambda cmd: cmd.name,
+                )
+
+        # Only an option in the repo group with no dependency or sequence can have a format default. The format default must be in
+        # the allow list of the option and of each command.
+        if opt.format_default is not None:
+            check(opt.group == OPT_GRP_REPO, "option '%s' with a format default must be in group '%s'" % (name, OPT_GRP_REPO))
+            check(opt.depend is None, "option '%s' with a format default cannot have a dependency" % name)
+            check(
+                not opt.sequence and not any(cmd.sequence for cmd in opt.cmd_list),
+                "option '%s' with a format default cannot have a sequence" % name,
+            )
+
+            for allow_list in [opt.allow_list] + [cmd.allow_list for cmd in opt.cmd_list]:
+                check(
+                    allow_list is None or opt.format_default.value in [allow.value for allow in allow_list],
+                    "option '%s' format default '%s' is not in the allow list" % (name, opt.format_default.value),
                 )
 
         # Only an option that can be written in the configuration file can be reset, which is what removes it again
