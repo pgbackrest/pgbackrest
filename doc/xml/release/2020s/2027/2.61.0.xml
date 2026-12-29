@@ -99,6 +99,9 @@
                 <commit subject="Encrypt backup set files with the backup set key at format 6.">
                     <github-pull-request id="2968"/>
                 </commit>
+                <commit subject="Default repo-retention-history to 0 at repository format 6.">
+                    <github-pull-request id="2969"/>
+                </commit>
 
                 <release-item-contributor-list>
                     <release-item-contributor id="david.steele"/>
