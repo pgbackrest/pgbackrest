@@ -387,7 +387,7 @@ infoSaveValue(InfoSave *const infoSaveData, const char *const section, const cha
 
     // Each key/value in the ini file must be on a single line
     CHECK_FMT(
-        AssertError, strchr(key, '\n') == NULL && strChr(jsonValue, '\n') == -1,
+        FormatError, strchr(key, '\n') == NULL && strChr(jsonValue, '\n') == -1,
         "key/value contains a linefeed: section '%s', key %s", section, strZ(jsonFromVar(VARSTR(STR(key)))));
 
     // Save section

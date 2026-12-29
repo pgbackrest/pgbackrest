@@ -257,10 +257,10 @@ testRun(void)
         // Linefeed in key/value
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_ERROR(
-            infoSave(info, ioBufferWriteNew(bufNew(0)), testInfoSaveCallback, strNewZ("1\n")), AssertError,
+            infoSave(info, ioBufferWriteNew(bufNew(0)), testInfoSaveCallback, strNewZ("1\n")), FormatError,
             "key/value contains a linefeed: section 'c', key \"key\"");
         TEST_ERROR(
-            infoSaveValue(&(InfoSave){0}, "c", "line\nfeed", STRDEF("1")), AssertError,
+            infoSaveValue(&(InfoSave){0}, "c", "line\nfeed", STRDEF("1")), FormatError,
             "key/value contains a linefeed: section 'c', key \"line\\nfeed\"");
 
         // The format is read from the file rather than assumed, and written back out as read
