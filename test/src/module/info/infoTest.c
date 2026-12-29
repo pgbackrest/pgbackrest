@@ -254,6 +254,15 @@ testRun(void)
         TEST_RESULT_STR(strNewBuf(contentSave), strNewBuf(contentLoad), "   check save");
         TEST_RESULT_UINT(infoFormat(info), REPOSITORY_FORMAT_DEFAULT, "    check format");
 
+        // Linefeed in key/value
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_ERROR(
+            infoSave(info, ioBufferWriteNew(bufNew(0)), testInfoSaveCallback, strNewZ("1\n")), AssertError,
+            "key/value contains a linefeed: section 'c', key \"key\"");
+        TEST_ERROR(
+            infoSaveValue(&(InfoSave){0}, "c", "line\nfeed", STRDEF("1")), AssertError,
+            "key/value contains a linefeed: section 'c', key \"line\\nfeed\"");
+
         // The format is read from the file rather than assumed, and written back out as read
         // -------------------------------------------------------------------------------------------------------------------------
         contentLoad = harnessInfoChecksumFormat(
