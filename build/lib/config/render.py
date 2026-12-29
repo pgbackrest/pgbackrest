@@ -24,6 +24,7 @@ from config.parse import (
     CMD_VERSION,
     DEFAULT_TYPE_DYNAMIC,
     DEFAULT_TYPE_LITERAL,
+    DEFAULT_TYPE_QUOTE,
     OPT_TYPE_BOOLEAN,
     OPT_TYPE_HASH,
     OPT_TYPE_INTEGER,
@@ -50,8 +51,17 @@ _RULE_ALLOW_RANGE = "03-allow-range"
 _RULE_ALLOW_LIST = "04-allow-list"
 _RULE_DEFAULT = "05-default"
 _RULE_REQUIRE = "06-require"
+_RULE_FORMAT_DEFAULT = "07-format-default"
 
-_RULE_LIST = (_RULE_DEPEND, _RULE_SEQUENCE, _RULE_ALLOW_RANGE, _RULE_ALLOW_LIST, _RULE_DEFAULT, _RULE_REQUIRE)
+_RULE_LIST = (
+    _RULE_DEPEND,
+    _RULE_SEQUENCE,
+    _RULE_ALLOW_RANGE,
+    _RULE_ALLOW_LIST,
+    _RULE_DEFAULT,
+    _RULE_REQUIRE,
+    _RULE_FORMAT_DEFAULT,
+)
 
 
 ####################################################################################################################################
@@ -258,11 +268,24 @@ def _render_default(default, default_type, opt_type, sequence, allow_list):
 
 
 ####################################################################################################################################
+def _render_format_default(format_default, opt_type):
+    """Render the default of an option at a minimum repository format."""
+
+    return (
+        "                PARSE_RULE_OPTIONAL_FORMAT_DEFAULT\n                (\n"
+        + "                    PARSE_RULE_VAL_FORMAT(%u),\n" % format_default.format
+        + _render_default_value(format_default.value, DEFAULT_TYPE_QUOTE, opt_type, False)
+        + "                )"
+    )
+
+
+####################################################################################################################################
 def _value_add(opt_type, default_type, value, rule_val_map):
     """Record a value so it gets an entry in the values of its type, which is what the rules index into."""
 
-    # A dynamic default is worked out at run time so there is no value to store
-    if default_type == DEFAULT_TYPE_DYNAMIC:
+    # A dynamic default is worked out at run time so there is no value to store. A boolean is rendered as the boolean itself rather
+    # than as an index into a value list.
+    if default_type == DEFAULT_TYPE_DYNAMIC or opt_type == OPT_TYPE_BOOLEAN:
         return
 
     # A path is stored as a string
@@ -611,13 +634,15 @@ def _render_option(opt, bld_cfg, rule_val_map, dynamic_default_list):
     if opt.default_value is not None:
         rule_default[_RULE_DEFAULT] = _render_default(opt.default_value, opt.default_type, opt.type, opt.sequence, opt.allow_list)
 
-        # A boolean default is rendered as the boolean itself rather than as an index into a value list
-        if opt.type != OPT_TYPE_BOOLEAN:
-            if opt.default_value.value is not None:
-                _value_add(opt.type, opt.default_type, opt.default_value.value, rule_val_map)
+        if opt.default_value.value is not None:
+            _value_add(opt.type, opt.default_type, opt.default_value.value, rule_val_map)
 
-            for map in opt.default_value.map_list or []:
-                _value_add(opt.type, opt.default_type, map.value, rule_val_map)
+        for map in opt.default_value.map_list or []:
+            _value_add(opt.type, opt.default_type, map.value, rule_val_map)
+
+    if opt.format_default is not None:
+        rule_default[_RULE_FORMAT_DEFAULT] = _render_format_default(opt.format_default, opt.type)
+        _value_add(opt.type, DEFAULT_TYPE_QUOTE, opt.format_default.value, rule_val_map)
 
     # Rules that apply only to some commands, which are the rules declared for the command falling back to the rules above
     rule_cmd = {}
@@ -644,8 +669,7 @@ def _render_option(opt, bld_cfg, rule_val_map, dynamic_default_list):
                 opt_cmd.default_value, opt.default_type, opt.type, opt.sequence, opt_cmd.allow_list
             )
 
-            if opt.type != OPT_TYPE_BOOLEAN:
-                _value_add(opt.type, opt.default_type, opt_cmd.default_value.value, rule_val_map)
+            _value_add(opt.type, opt.default_type, opt_cmd.default_value.value, rule_val_map)
 
         if opt_cmd.required != opt.required:
             rule_cmd_type[_RULE_REQUIRE] = "                PARSE_RULE_OPTIONAL_%sREQUIRED()" % ("" if opt_cmd.required else "NOT_")

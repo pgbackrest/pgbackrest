@@ -5410,6 +5410,12 @@ static const ParseRuleOption parseRuleOption[CFG_OPTION_TOTAL] =
                     PARSE_RULE_VAL_INT(0),                                                             // opt/repo-retention-history
                     PARSE_RULE_VAL_INT(9999999),                                                       // opt/repo-retention-history
                 ),                                                                                     // opt/repo-retention-history
+                                                                                                       // opt/repo-retention-history
+                PARSE_RULE_OPTIONAL_FORMAT_DEFAULT                                                     // opt/repo-retention-history
+                (                                                                                      // opt/repo-retention-history
+                    PARSE_RULE_VAL_FORMAT(6),                                                          // opt/repo-retention-history
+                    PARSE_RULE_VAL_INT(0),                                                             // opt/repo-retention-history
+                ),                                                                                     // opt/repo-retention-history
             ),                                                                                         // opt/repo-retention-history
         ),                                                                                             // opt/repo-retention-history
     ),                                                                                                 // opt/repo-retention-history

@@ -568,6 +568,15 @@ testRun(void)
             "check text");
         hrnCfgEnvRemoveRaw(cfgOptRepoCipherPass);
 
+        argList = strLstNew();
+        strLstAddZ(argList, "/path/to/pgbackrest");
+        strLstAddZ(argList, "help");
+        strLstAddZ(argList, "expire");
+        strLstAddZ(argList, "repo-retention-history");
+        TEST_RESULT_VOID(testCfgLoad(argList), "help for expire command, repo-retention-history option");
+        TEST_RESULT_STR_Z(
+            testHelpBlockLast(helpRender(), 1), "default (repository format 6 or higher): 0\n", "check text");
+
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("check admonition");
 

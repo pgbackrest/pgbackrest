@@ -120,7 +120,10 @@ option:
     section: global
     group: repo
     type: path
-    default: /var/lib/pgbackrest
+    default:
+      format:
+        5: /var/lib/pgbackrest
+        6: /var/lib/pgbackrest6
     deprecate:
       repo-path: {}
       db-path: {}
@@ -493,6 +496,10 @@ def test_reference_option_detail():
     assert_in("<code-block>valid with: online=y\ndefault: y</code-block>", command)
     assert_in("checksum-page-error.</p><code-block>default: n</code-block>", command)
     assert_in("checksum-page-error.</p><code-block>default: y</code-block>", command)
+
+    # The format default, which follows the default
+    assert_in("default: /var/lib/pgbackrest\ndefault (repository format 6 or higher): /var/lib/pgbackrest6", configuration)
+    assert_equal(configuration.count("default (repository format"), 1)
 
     # The minimum repository format, which is only rendered for an option that has one
     assert_in("\nminimum repository format: 6</code-block>", configuration)

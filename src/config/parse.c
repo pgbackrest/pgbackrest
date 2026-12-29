@@ -161,6 +161,7 @@ typedef enum
     parseRuleOptionalTypeAllowList,
     parseRuleOptionalTypeDefault,
     parseRuleOptionalTypeRequired,
+    parseRuleOptionalTypeFormatDefault,
 } ParseRuleOptionalType;
 
 // Optional rule filter types
@@ -327,6 +328,9 @@ static_assert(CFG_COMMAND_TOTAL <= 31, "commands must fit in the bits below the 
 #define PARSE_RULE_OPTIONAL_REQUIRED(...)                                                                                          \
     PARSE_RULE_U32_1(parseRuleOptionalTypeRequired)
 #define PARSE_RULE_OPTIONAL_NOT_REQUIRED(...)                       PARSE_RULE_OPTIONAL_REQUIRED(__VA_ARGS__)
+#define PARSE_RULE_OPTIONAL_FORMAT_DEFAULT(...)                                                                                    \
+    PARSE_RULE_U32_1(parseRuleOptionalTypeFormatDefault), PARSE_RULE_PACK_SIZE(__VA_ARGS__)
+#define PARSE_RULE_VAL_FORMAT(value)                                PARSE_RULE_U32_1(value)
 
 /***********************************************************************************************************************************
 Define option deprecations
@@ -1037,6 +1041,11 @@ typedef struct CfgParseOptionalRuleState
 
     // Required
     bool required;
+
+    // Format default
+    unsigned int formatDefault;                                     // Minimum repository format for the default
+    const String *formatDefaultRaw;
+    ConfigOptionValueType formatDefaultValue;
 } CfgParseOptionalRuleState;
 
 static bool
@@ -1282,11 +1291,20 @@ cfgParseOptionalRule(
                         break;
                     }
 
+                    case parseRuleOptionalTypeRequired:
+                        optionalRules->required = !ruleOption->required;
+                        break;
+
                     default:
                     {
-                        ASSERT(optionalRuleType == parseRuleOptionalTypeRequired);
+                        ASSERT(optionalRuleType == parseRuleOptionalTypeFormatDefault);
 
-                        optionalRules->required = !ruleOption->required;
+                        PackRead *const ruleData = pckReadPackReadConstP(optionalRules->pack);
+
+                        optionalRules->formatDefault = pckReadU32P(ruleData);
+                        pckReadNext(ruleData);
+                        cfgParseOptionValuePack(
+                            ruleData, ruleOption->type, &optionalRules->formatDefaultValue, &optionalRules->formatDefaultRaw);
                     }
                 }
             }
@@ -1297,8 +1315,9 @@ cfgParseOptionalRule(
                 if (optionalRules->typeNext > optionalRuleType)
                     FUNCTION_TEST_RETURN(BOOL, false);
 
-                // Consume the unused optional rule
-                pckReadConsume(optionalRules->pack);
+                // Consume the unused optional rule. A required rule has no data to consume.
+                if (optionalRules->typeNext != parseRuleOptionalTypeRequired)
+                    pckReadConsume(optionalRules->pack);
             }
 
             // Type will need to be read again on next iteration
@@ -2905,6 +2924,14 @@ cfgParse(const Storage *const storage, const unsigned int argListSize, const cha
                                     ruleOption->section == cfgSectionStanza ? "\nHINT: does this stanza exist?" : "");
                             }
                         }
+                    }
+
+                    // Store the default at a minimum repository format
+                    if (cfgParseOptionalRule(&optionalRules, parseRuleOptionalTypeFormatDefault, config->command, optionId))
+                    {
+                        config->option[optionId].formatDefault = optionalRules.formatDefault;
+                        config->option[optionId].formatDefaultValue = optionalRules.formatDefaultValue;
+                        config->option[optionId].formatDefaultRaw = optionalRules.formatDefaultRaw;
                     }
 
                     // If a non-default group option, keep the group index

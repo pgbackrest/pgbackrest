@@ -272,6 +272,11 @@ def _option_render(xml_section, bld_cfg, bld_hlp, opt_cmd_cfg, opt_cfg, opt_hlp,
     _depend_block(block_list, opt_cmd_list, opt_cfg)
     _default_block(block_list, opt_cmd_list, opt_cfg)
 
+    if opt_cfg.format_default is not None:
+        block_list.append(
+            "default (repository format %u or higher): %s" % (opt_cfg.format_default.format, opt_cfg.format_default.value)
+        )
+
     if opt_cfg.allow_range is not None:
         _allow_range_block(block_list, opt_cfg)
 
