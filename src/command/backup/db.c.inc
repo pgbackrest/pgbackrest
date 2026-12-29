@@ -141,6 +141,27 @@ backupStart(const BackupData *const backupData)
             }
             MEM_CONTEXT_PRIOR_END();
 
+            // Error when a database name contains a linefeed. Each entry in the manifest file must be on a single line.
+            PackRead *const dbListRead = pckReadNew(result.dbList);
+
+            while (!pckReadNullP(dbListRead))
+            {
+                pckReadArrayBeginP(dbListRead);
+
+                const String *const dbName = pckReadStrP(dbListRead, .id = 2);
+
+                pckReadArrayEndP(dbListRead);
+
+                if (strChr(dbName, '\n') != -1)
+                {
+                    THROW_FMT(
+                        FormatError,
+                        "database name contains a linefeed: %s\n"
+                        "HINT: rename the database.",
+                        strZ(jsonFromVar(VARSTR(dbName))));
+                }
+            }
+
             LOG_INFO_FMT("backup start archive = %s, lsn = %s", strZ(result.walSegmentName), strZ(result.lsn));
 
             // Wait for replay on the standby to catch up

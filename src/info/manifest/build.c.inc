@@ -135,6 +135,16 @@ manifestBuildInfo(
         FUNCTION_TEST_RETURN_VOID();
     }
 
+    // Error when the name contains a linefeed. Each entry in the manifest file must be on a single line.
+    if (strChr(info->name, '\n') != -1)
+    {
+        THROW_FMT(
+            FormatError,
+            "name contains a linefeed: %s\n"
+            "HINT: rename, remove, or exclude it from the backup.",
+            strZ(jsonFromVar(VARSTR(strNewFmt("%s/%s", strZ(pgPath), strZ(info->name))))));
+    }
+
     // Process storage types
     switch (info->type)
     {

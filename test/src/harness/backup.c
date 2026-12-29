@@ -304,7 +304,7 @@ hrnBackupPqScript(const unsigned int pgVersion, const time_t backupTimeStart, Hr
         }
 
         // Get database list
-        HRN_PQ_SCRIPT_ADD(HRN_PQ_SCRIPT_DATABASE_LIST_1(1, "test1"));
+        HRN_PQ_SCRIPT_ADD(HRN_PQ_SCRIPT_DATABASE_LIST_1(1, param.dbName == NULL ? "test1" : param.dbName));
 
         // Get tablespace list
         if (tablespace)

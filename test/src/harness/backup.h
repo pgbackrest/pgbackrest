@@ -51,6 +51,7 @@ typedef struct HrnBackupPqScriptParam
     unsigned int walTotal;                                          // Total WAL to write
     unsigned int timeline;                                          // Timeline to use for WAL files
     const String *pgVersionForce;                                   // PG version to use when control/catalog not found
+    const char *dbName;                                             // Database name (defaults to test1)
 } HrnBackupPqScriptParam;
 
 #define hrnBackupPqScriptP(pgVersion, backupStartTime, ...)                                                                        \

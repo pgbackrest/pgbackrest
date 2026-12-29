@@ -3254,6 +3254,29 @@ testRun(void)
         }
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("error on linefeed in database name");
+
+        {
+            // Load options
+            StringList *argList = strLstNew();
+            hrnCfgArgRawZ(argList, cfgOptStanza, "test1");
+            hrnCfgArgRaw(argList, cfgOptRepoPath, repoPath);
+            hrnCfgArgRaw(argList, cfgOptPgPath, pg1Path);
+            hrnCfgArgRawZ(argList, cfgOptRepoRetentionFull, "1");
+            hrnCfgArgRawStrId(argList, cfgOptType, backupTypeFull);
+            HRN_CFG_LOAD(cfgCmdBackup, argList);
+
+            // Run backup
+            hrnBackupPqScriptP(PG_VERSION_11, backupTimeStart, .noPriorWal = true, .dbName = "line\nfeed");
+            TEST_ERROR(
+                hrnCmdBackup(), FormatError,
+                "database name contains a linefeed: \"line\\nfeed\"\n"
+                "HINT: rename the database.");
+
+            TEST_RESULT_LOG("P00   INFO: execute backup start: backup begins after the next regular checkpoint completes");
+        }
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error when pg_control not present");
 
         // Restore backupTimeStart to the time used by the last successful backup

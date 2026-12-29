@@ -901,6 +901,35 @@ testRun(void)
         THROW_ON_SYS_ERROR(unlink(TEST_PATH "/pg/link-to-link") == -1, FileRemoveError, "unable to remove symlink");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("error on linefeed in name");
+
+        HRN_STORAGE_PUT_EMPTY(storagePgWrite, "line\nfeed");
+
+        TEST_ERROR(
+            manifestNewBuild(
+                storagePg, PG_VERSION_17, hrnPgCatalogVersion(PG_VERSION_17), REPOSITORY_FORMAT_DEFAULT, 1, false, false, false,
+                false, NULL, NULL, NULL),
+            FormatError,
+            "name contains a linefeed: \"" TEST_PATH "/pg/line\\nfeed\"\n"
+            "HINT: rename, remove, or exclude it from the backup.");
+
+        // Exclude the file
+        exclusionList = strLstNew();
+        strLstAddZ(exclusionList, "line\nfeed");
+
+        TEST_RESULT_VOID(
+            manifestNewBuild(
+                storagePg, PG_VERSION_17, hrnPgCatalogVersion(PG_VERSION_17), REPOSITORY_FORMAT_DEFAULT, 1, false, false, false,
+                false, NULL, exclusionList, NULL),
+            "build manifest");
+        TEST_RESULT_LOG(
+            "P00   INFO: exclude '" TEST_PATH "/pg/line\n"
+            "            feed' from backup using 'line\n"
+            "            feed' exclusion");
+
+        TEST_STORAGE_EXISTS(storagePgWrite, "line\nfeed", .remove = true);
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error on link to a link");
 
         HRN_STORAGE_PATH_CREATE(storageTest, "linktestdir", .mode = 0777);
