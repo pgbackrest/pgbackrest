@@ -154,11 +154,14 @@ backupStart(const BackupData *const backupData)
 
                 if (strChr(dbName, '\n') != -1)
                 {
+                    // Escape the name as JSON and strip the quotes
+                    const String *const nameJson = jsonFromVar(VARSTR(dbName));
+
                     THROW_FMT(
                         FormatError,
-                        "database name contains a linefeed: %s\n"
+                        "database name '%s' contains a linefeed\n"
                         "HINT: rename the database.",
-                        strZ(jsonFromVar(VARSTR(dbName))));
+                        strZ(strSubN(nameJson, 1, strSize(nameJson) - 2)));
                 }
             }
 

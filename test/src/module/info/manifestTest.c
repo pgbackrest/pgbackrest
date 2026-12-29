@@ -209,7 +209,7 @@ testRun(void)
         HRN_STORAGE_PUT_Z(storageTest, "config/pg_hba.conf", "PGHBACONF", .modeFile = 0600, .timeModified = 1565282117);
 
         // Create special file
-        HRN_SYSTEM_FMT("mkfifo -m 666 %s", TEST_PATH "/pg/testpipe");
+        HRN_SYSTEM_FMT("mkfifo -m 666 '%s'", TEST_PATH "/pg/te\npipe");
 
         // Files that will always be ignored
         HRN_STORAGE_PUT_EMPTY(storagePgWrite, PG_FILE_BACKUPLABELOLD, .modeFile = 0600, .timeModified = 1565282101);
@@ -383,11 +383,12 @@ testRun(void)
         TEST_RESULT_LOG(
             "P00   INFO: exclude contents of '" TEST_PATH "/pg/base' from backup using 'base/' exclusion\n"
             "P00   INFO: exclude '" TEST_PATH "/pg/global/pg_internal.init' from backup using 'global/pg_internal.init' exclusion\n"
-            "P00   WARN: exclude special file '" TEST_PATH "/pg/testpipe' from backup");
+            "P00   WARN: exclude special file '" TEST_PATH "/pg/te\n"
+            "            pipe' from backup");
 
         // Remove special file
         TEST_RESULT_VOID(
-            storageRemoveP(storageTest, STRDEF(TEST_PATH "/pg/testpipe"), .errorOnMissing = true), "error if special file removed");
+            storageRemoveP(storageTest, STRDEF(TEST_PATH "/pg/te\npipe"), .errorOnMissing = true), "error if special file removed");
 
         // Remove symlinks and directories
         THROW_ON_SYS_ERROR(unlink(TEST_PATH "/pg/pg_tblspc/1") == -1, FileRemoveError, "unable to remove symlink");
@@ -401,6 +402,7 @@ testRun(void)
 
         // Files that will always be ignored
         HRN_STORAGE_PUT_EMPTY(storagePgWrite, PG_FILE_POSTGRESQLAUTOCONFTMP, .modeFile = 0600, .timeModified = 1565282101);
+        HRN_STORAGE_PUT_EMPTY(storagePgWrite, "pg_wal/line\nfeed");
 
         // Test manifest - temp tables, unlogged tables, pg_serial and pg_wal files ignored
         TEST_ASSIGN(
@@ -903,31 +905,25 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error on linefeed in name");
 
-        HRN_STORAGE_PUT_EMPTY(storagePgWrite, "line\nfeed");
+        HRN_STORAGE_PATH_CREATE(storagePgWrite, "line\nfeed", .mode = 0700);
+
+        // Exclude the contents of the path but not the path itself
+        exclusionList = strLstNew();
+        strLstAddZ(exclusionList, "line\nfeed/");
 
         TEST_ERROR(
             manifestNewBuild(
                 storagePg, PG_VERSION_17, hrnPgCatalogVersion(PG_VERSION_17), REPOSITORY_FORMAT_DEFAULT, 1, false, false, false,
-                false, NULL, NULL, NULL),
-            FormatError,
-            "name contains a linefeed: \"" TEST_PATH "/pg/line\\nfeed\"\n"
-            "HINT: rename, remove, or exclude it from the backup.");
-
-        // Exclude the file
-        exclusionList = strLstNew();
-        strLstAddZ(exclusionList, "line\nfeed");
-
-        TEST_RESULT_VOID(
-            manifestNewBuild(
-                storagePg, PG_VERSION_17, hrnPgCatalogVersion(PG_VERSION_17), REPOSITORY_FORMAT_DEFAULT, 1, false, false, false,
                 false, NULL, exclusionList, NULL),
-            "build manifest");
+            FormatError,
+            "'" TEST_PATH "/pg/line\\nfeed' contains a linefeed\n"
+            "HINT: rename, remove, or exclude it from the backup.");
         TEST_RESULT_LOG(
-            "P00   INFO: exclude '" TEST_PATH "/pg/line\n"
+            "P00   INFO: exclude contents of '" TEST_PATH "/pg/line\n"
             "            feed' from backup using 'line\n"
-            "            feed' exclusion");
+            "            feed/' exclusion");
 
-        TEST_STORAGE_EXISTS(storagePgWrite, "line\nfeed", .remove = true);
+        HRN_STORAGE_PATH_REMOVE(storagePgWrite, "line\nfeed");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("error on link to a link");

@@ -3270,7 +3270,7 @@ testRun(void)
             hrnBackupPqScriptP(PG_VERSION_11, backupTimeStart, .noPriorWal = true, .dbName = "line\nfeed");
             TEST_ERROR(
                 hrnCmdBackup(), FormatError,
-                "database name contains a linefeed: \"line\\nfeed\"\n"
+                "database name 'line\\nfeed' contains a linefeed\n"
                 "HINT: rename the database.");
 
             TEST_RESULT_LOG("P00   INFO: execute backup start: backup begins after the next regular checkpoint completes");

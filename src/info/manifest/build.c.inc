@@ -135,16 +135,6 @@ manifestBuildInfo(
         FUNCTION_TEST_RETURN_VOID();
     }
 
-    // Error when the name contains a linefeed. Each entry in the manifest file must be on a single line.
-    if (strChr(info->name, '\n') != -1)
-    {
-        THROW_FMT(
-            FormatError,
-            "name contains a linefeed: %s\n"
-            "HINT: rename, remove, or exclude it from the backup.",
-            strZ(jsonFromVar(VARSTR(strNewFmt("%s/%s", strZ(pgPath), strZ(info->name))))));
-    }
-
     // Process storage types
     switch (info->type)
     {
@@ -178,7 +168,7 @@ manifestBuildInfo(
                     "exclude contents of '%s/%s' from backup using '%s/' exclusion", strZ(pgPath), strZ(info->name),
                     strZ(strSub(manifestName, sizeof(MANIFEST_TARGET_PGDATA))));
 
-                FUNCTION_TEST_RETURN_VOID();
+                break;
             }
 
             // Skip the contents of these paths if they exist in the base path since they won't be reused after recovery
@@ -510,7 +500,20 @@ manifestBuildInfo(
         // -------------------------------------------------------------------------------------------------------------------------
         case storageTypeSpecial:
             LOG_WARN_FMT("exclude special file '%s/%s' from backup", strZ(pgPath), strZ(info->name));
-            break;
+            FUNCTION_TEST_RETURN_VOID();
+    }
+
+    // Error when the name contains a linefeed. Each entry in the manifest file must be on a single line.
+    if (strChr(info->name, '\n') != -1)
+    {
+        // Escape the name as JSON and strip the quotes
+        const String *const nameJson = jsonFromVar(VARSTR(strNewFmt("%s/%s", strZ(pgPath), strZ(info->name))));
+
+        THROW_FMT(
+            FormatError,
+            "'%s' contains a linefeed\n"
+            "HINT: rename, remove, or exclude it from the backup.",
+            strZ(strSubN(nameJson, 1, strSize(nameJson) - 2)));
     }
 
     FUNCTION_TEST_RETURN_VOID();
