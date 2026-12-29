@@ -18,6 +18,7 @@ Backup Command
 #include "command/stanza/common.h"
 #include "common/compress/helper.h"
 #include "common/crypto/cipherBlock.h"
+#include "common/crypto/xxhash.h"
 #include "common/debug.h"
 #include "common/format/cipherBlockFormat.h"
 #include "common/format/format.h"

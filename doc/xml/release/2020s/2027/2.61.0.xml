@@ -52,6 +52,20 @@
 
                 <p>Each wait for the server restarted the timeout and any packet from the server ended the wait. When the server stopped responding but still sent keepalives more often than <br-option>io-timeout</br-option> an operation such as a file write or remove could wait indefinitely. The timeout now limits how long an operation can wait without making progress. A directory read that timed out or failed ended the list without an error and now reports the error.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2963"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="dread"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix crash on an invalid block checksum size in a modified manifest.</p>
+
+                <p>The block checksum size of a file was not checked when the manifest was loaded. A size greater than 16 overflowed the stack when the block map was read by the <cmd>restore</cmd>, <cmd>backup</cmd>, or <cmd>manifest</cmd> command and a size of zero caused a division by zero. The manifest load now errors when the size is less than 6 or greater than 16.</p>
+            </release-item>
         </release-bug-list>
 
         <release-feature-list>
