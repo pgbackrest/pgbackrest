@@ -1528,6 +1528,39 @@ testRun(void)
         TEST_RESULT_STR(strNewBuf(contentSave), strNewBuf(contentLoad), "check save");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("empty and non-empty files in turn, enough to reset the temp context");
+
+        MEM_CONTEXT_TEMP_BEGIN()
+        {
+            Manifest *manifestMany = manifestNewLoad(ioBufferReadNew(contentLoad), manifestCipherSpec(manifest));
+            const ManifestFile fileBase = manifestFile(manifestMany, 0);
+
+            for (unsigned int fileIdx = 0; fileIdx < 1005; fileIdx++)
+            {
+                ManifestFile file = fileBase;
+
+                file.name = strNewFmt("pg_data/file-%04u", fileIdx);
+                file.size = fileIdx % 2 == 0 ? 0 : 8192;
+                file.sizeOriginal = file.size;
+                file.sizeRepo = file.size;
+                file.checksumSha1 = file.size == 0 ? NULL : fileBase.checksumSha1;
+
+                manifestFileAdd(manifestMany, &file);
+            }
+
+            Buffer *const contentMany = bufNew(0);
+
+            TEST_RESULT_VOID(manifestSave(manifestMany, ioBufferWriteNew(contentMany)), "save");
+            TEST_ASSIGN(
+                manifestMany, manifestNewLoad(ioBufferReadNew(contentMany), manifestCipherSpec(manifest)),
+                "load saved manifest");
+            TEST_RESULT_UINT(manifestFileTotal(manifestMany), 1006, "check file total");
+            TEST_RESULT_UINT(manifestFileFind(manifestMany, STRDEF("pg_data/file-1003")).size, 8192, "check file size");
+            TEST_RESULT_UINT(manifestFileFind(manifestMany, STRDEF("pg_data/file-1004")).size, 0, "check empty file");
+        }
+        MEM_CONTEXT_TEMP_END();
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("manifest - all features");
 
         #define TEST_MANIFEST_HEADER                                                                                               \

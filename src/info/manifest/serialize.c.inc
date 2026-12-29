@@ -554,6 +554,7 @@ manifestLoadCallback(void *const callbackData, const String *const section, cons
 typedef struct ManifestSaveData
 {
     Manifest *manifest;                                             // Manifest object to be saved
+    JsonWrite *fileJson;                                            // Reused JSON writer for the file values
 
     const Variant *userDefault;                                     // Default user
     const Variant *groupDefault;                                    // Default group
@@ -837,7 +838,7 @@ manifestSaveCallback(void *const callbackData, const String *const sectionNext, 
             for (unsigned int fileIdx = 0; fileIdx < manifestFileTotal(manifest); fileIdx++)
             {
                 const ManifestFile file = manifestFile(manifest, fileIdx);
-                JsonWrite *const json = jsonWriteObjectBegin(jsonWriteNewP());
+                JsonWrite *const json = jsonWriteObjectBegin(jsonWriteReset(saveData->fileJson));
 
                 // Block incremental info
                 if (file.blockIncrSize != 0)
@@ -1111,6 +1112,7 @@ manifestSave(Manifest *const this, IoWrite *const write)
         ManifestSaveData saveData =
         {
             .manifest = this,
+            .fileJson = jsonWriteNewP(),
             .userDefault = manifestOwnerVar(pathBase->user),
             .groupDefault = manifestOwnerVar(pathBase->group),
             .fileModeDefault = pathBase->mode & (S_IRUSR | S_IWUSR | S_IRGRP),

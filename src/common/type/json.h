@@ -74,6 +74,9 @@ FN_EXTERN void jsonReadNull(JsonRead *this);
 FN_EXTERN void jsonReadObjectBegin(JsonRead *this);
 FN_EXTERN void jsonReadObjectEnd(JsonRead *this);
 
+// Reset the reader to read a new JSON string. The prior read need not be complete.
+FN_EXTERN JsonRead *jsonReadReset(JsonRead *this, const String *json);
+
 // Skip value
 FN_EXTERN void jsonReadSkip(JsonRead *this);
 
@@ -81,6 +84,9 @@ FN_EXTERN void jsonReadSkip(JsonRead *this);
 FN_EXTERN String *jsonReadStr(JsonRead *this);
 FN_EXTERN StringId jsonReadStrId(JsonRead *this);
 FN_EXTERN StringList *jsonReadStrLst(JsonRead *this);
+
+// Validate the JSON and check that nothing follows it. The reader must be new or reset.
+FN_EXTERN void jsonReadValidate(JsonRead *this);
 
 // Read variant
 FN_EXTERN Variant *jsonReadVar(JsonRead *this);
@@ -90,9 +96,6 @@ Read Helper Functions
 ***********************************************************************************************************************************/
 // Convert JSON to Variant
 FN_EXTERN Variant *jsonToVar(const String *json);
-
-// Validate JSON
-FN_EXTERN void jsonValidate(const String *json);
 
 /***********************************************************************************************************************************
 Read Destructor
@@ -147,6 +150,10 @@ FN_EXTERN JsonWrite *jsonWriteNull(JsonWrite *this);
 // Write object begin/end
 FN_EXTERN JsonWrite *jsonWriteObjectBegin(JsonWrite *this);
 FN_EXTERN JsonWrite *jsonWriteObjectEnd(JsonWrite *this);
+
+// Reset the writer to write new JSON. The prior write need not be complete. The result string is truncated and reused, even when
+// it was passed to jsonWriteNewP(), so copy a prior result that is still needed.
+FN_EXTERN JsonWrite *jsonWriteReset(JsonWrite *this);
 
 // Write string
 FN_EXTERN JsonWrite *jsonWriteStr(JsonWrite *this, const String *value);

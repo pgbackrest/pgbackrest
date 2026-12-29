@@ -23,6 +23,7 @@ struct Ini
     IniValue value;                                                 // Current value
     unsigned int lineIdx;                                           // Current line used for error reporting
     bool strict;                                                    // Expect all values to be JSON and do not trim
+    JsonRead *json;                                                 // Reused JSON reader to validate values when strict
 };
 
 /**********************************************************************************************************************************/
@@ -47,6 +48,7 @@ iniNew(IoRead *const read, const IniNewParam param)
                 .value = strNew(),
             },
             .strict = param.strict,
+            .json = param.strict ? jsonReadNew(EMPTY_STR) : NULL,
         };
 
         ioReadOpen(this->read);
@@ -182,7 +184,7 @@ iniValueNext(Ini *const this)
                         {
                             TRY_BEGIN()
                             {
-                                jsonValidate(this->value.value);
+                                jsonReadValidate(jsonReadReset(this->json, this->value.value));
                             }
                             CATCH(JsonFormatError)
                             {

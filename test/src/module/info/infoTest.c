@@ -103,6 +103,13 @@ testInfoSaveCallback(void *data, const String *sectionNext, InfoSave *infoSaveDa
         infoSaveValue(infoSaveData, "d", "key", (String *)data);
 }
 
+static void
+testInfoSaveEscapeCallback(void *const data, const String *const sectionNext, InfoSave *const infoSaveData)
+{
+    if (infoSaveSection(infoSaveData, "c", sectionNext))
+        infoSaveValue(infoSaveData, "c", "key\"\\", (String *)data);
+}
+
 /***********************************************************************************************************************************
 Test Run
 ***********************************************************************************************************************************/
@@ -253,6 +260,22 @@ testRun(void)
         TEST_RESULT_VOID(infoSave(info, ioBufferWriteNew(contentSave), testInfoSaveCallback, strNewZ("1")), "info save");
         TEST_RESULT_STR(strNewBuf(contentSave), strNewBuf(contentLoad), "   check save");
         TEST_RESULT_UINT(infoFormat(info), REPOSITORY_FORMAT_DEFAULT, "    check format");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("key that needs escaping");
+
+        contentLoad = harnessInfoChecksumZ(
+            "[c]\n"
+            "key\"\\=1\n");
+
+        TEST_ASSIGN(
+            info, infoNewLoad(ioBufferReadNew(contentLoad), cipherSpecNewNone(), harnessInfoLoadNewCallback, strNew()),
+            "load matches the harness checksum");
+
+        contentSave = bufNew(0);
+
+        TEST_RESULT_VOID(infoSave(info, ioBufferWriteNew(contentSave), testInfoSaveEscapeCallback, strNewZ("1")), "save");
+        TEST_RESULT_STR(strNewBuf(contentSave), strNewBuf(contentLoad), "check save");
 
         // The format is read from the file rather than assumed, and written back out as read
         // -------------------------------------------------------------------------------------------------------------------------
