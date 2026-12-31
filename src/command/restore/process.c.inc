@@ -7,10 +7,10 @@ static const Manifest *restoreProcessQueueComparatorManifest = NULL;
 // Full-width sort fields for both compact and wide file packs
 typedef struct RestoreFileSort
 {
-    uint64_t sizeOrOffset;
-    uint64_t bundleId;
-    const String *reference;
-    bool empty;
+    uint64_t sizeOrOffset;                                          // File size if unbundled, otherwise bundle offset
+    uint64_t bundleId;                                              // Zero for unbundled files
+    const String *reference;                                        // Backup label, NULL for current backup or skipped lookup
+    bool empty;                                                     // Zero-length files sort last, even in bundles
 } RestoreFileSort;
 
 // Unpack only files whose sort fields cannot be represented in the header

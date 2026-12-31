@@ -91,7 +91,7 @@ typedef enum
     manifestFilePackFlagGroupNull,
 } ManifestFilePackFlag;
 
-// Pack file into a compact format to save memory
+// Pack file metadata to save memory
 static ManifestFilePack *
 manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
 {

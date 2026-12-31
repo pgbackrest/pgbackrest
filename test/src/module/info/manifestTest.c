@@ -32,7 +32,7 @@ testRun(void)
         // Make sure the size of structs doesn't change without us knowing about it
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_RESULT_UINT(sizeof(ManifestLoadFound), TEST_64BIT() ? 1 : 1, "check size of ManifestLoadFound");
-        TEST_RESULT_UINT(sizeof(ManifestFilePack), sizeof(StringPub) + 8, "check size of ManifestFilePack");
+        TEST_RESULT_UINT(sizeof(ManifestFilePack), TEST_64BIT() ? 24 : 20, "check size of ManifestFilePack");
         TEST_RESULT_UINT(sizeof(ManifestPath), TEST_64BIT() ? 32 : 16, "check size of ManifestPath");
     }
 
@@ -2135,10 +2135,19 @@ testRun(void)
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("bundle offset replaces size in the header");
 
-        file.bundleId = 0xffffff;
-        file.bundleOffset = UINT32_MAX;
-        manifestFileUpdate(manifest, &file);
-        pack = manifestFilePackGet(manifest, 0);
+        file = (ManifestFile)
+        {
+            .name = STRDEF("pg_data/bundle"),
+            .size = (uint64_t)UINT32_MAX + 1,
+            .bundleId = 0xffffff,
+            .bundleOffset = UINT32_MAX,
+            .checksumPage = true,
+            .checksumPageError = true,
+            .checksumPageErrorList = STRDEF("[1,2]"),
+        };
+
+        pack = manifestFilePack(manifest, &file);
+        TEST_RESULT_UINT(pack->reference, 0, "compact pack for the current backup");
         TEST_RESULT_UINT(pack->bundleId, file.bundleId, "largest compact bundle id");
         TEST_RESULT_UINT(pack->sizeOrOffset, file.bundleOffset, "largest compact offset");
         unpack = manifestFileUnpack(manifest, pack);
@@ -2146,22 +2155,40 @@ testRun(void)
         TEST_RESULT_UINT(unpack.bundleOffset, file.bundleOffset, "bundle offset");
         TEST_RESULT_STR(unpack.checksumPageErrorList, file.checksumPageErrorList, "aligned checksum error list");
 
-        file.bundleId++;
-        TEST_RESULT_UINT(manifestFileUnpack(manifest, manifestFilePack(manifest, &file)).bundleId, file.bundleId, "wide bundle id");
-        file.bundleId = 1;
-        file.bundleOffset++;
-        TEST_RESULT_UINT(
-            manifestFileUnpack(manifest, manifestFilePack(manifest, &file)).bundleOffset, file.bundleOffset, "wide offset");
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("bundle id exceeds 24 bits");
 
-        file.bundleOffset = 0;
+        file = (ManifestFile){.name = STRDEF("pg_data/bundle"), .size = 1, .bundleId = 0x1000000};
+        pack = manifestFilePack(manifest, &file);
+        TEST_RESULT_UINT(manifestFileUnpack(manifest, pack).bundleId, file.bundleId, "wide bundle id");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("bundle offset exceeds 32 bits");
+
+        file = (ManifestFile){.name = STRDEF("pg_data/bundle"), .size = 1, .bundleId = 1, .bundleOffset = (uint64_t)UINT32_MAX + 1};
+        pack = manifestFilePack(manifest, &file);
+        TEST_RESULT_UINT(manifestFileUnpack(manifest, pack).bundleOffset, file.bundleOffset, "wide offset");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("one-based reference index reaches or exceeds the wide marker");
 
         for (unsigned int referenceIdx = 254; referenceIdx <= 255; referenceIdx++)
         {
-            file.reference = strLstGet(manifest->pub.referenceList, referenceIdx);
+            file = (ManifestFile)
+            {
+                .name = STRDEF("pg_data/bundle"),
+                .size = 1,
+                .bundleId = 1,
+                .reference = strLstGet(manifest->pub.referenceList, referenceIdx),
+            };
+
             pack = manifestFilePack(manifest, &file);
             TEST_RESULT_UINT(pack->reference, manifestFilePackReferenceWide, "reserved or overflowing reference");
             TEST_RESULT_STR(manifestFileUnpack(manifest, pack).reference, file.reference, "full reference");
         }
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("empty bundle member requires a wide pack");
 
         file = (ManifestFile){.name = STRDEF("pg_data/empty"), .bundleId = 1};
         pack = manifestFilePack(manifest, &file);

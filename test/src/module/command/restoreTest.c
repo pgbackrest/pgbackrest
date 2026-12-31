@@ -2219,7 +2219,7 @@ testRun(void)
         const uint64_t wideValue = (uint64_t)UINT32_MAX + 2;
         Manifest *manifest = NULL;
 
-        OBJ_NEW_BASE_BEGIN(Manifest, .childQty = MEM_CONTEXT_QTY_MAX, .allocQty = MEM_CONTEXT_QTY_MAX)
+        OBJ_NEW_BASE_BEGIN(Manifest, .childQty = MEM_CONTEXT_QTY_MAX)
         {
             manifest = manifestNewInternal();
 
