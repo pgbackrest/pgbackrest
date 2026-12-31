@@ -336,8 +336,16 @@ File functions and getters/setters
 ***********************************************************************************************************************************/
 typedef struct ManifestFilePack ManifestFilePack;
 
+// Unpack a file and optionally return the backup's index in manifestReferenceList(), or LIST_NOT_FOUND for the current backup
+FN_EXTERN ManifestFile manifestFileUnpackRef(
+    const Manifest *manifest, const ManifestFilePack *filePack, unsigned int *referenceIdx);
+
 // Unpack file pack returned by manifestFilePackGet()
-FN_EXTERN ManifestFile manifestFileUnpack(const Manifest *manifest, const ManifestFilePack *filePack);
+FN_INLINE_ALWAYS ManifestFile
+manifestFileUnpack(const Manifest *const manifest, const ManifestFilePack *const filePack)
+{
+    return manifestFileUnpackRef(manifest, filePack, NULL);
+}
 
 // Get file in pack format by index
 FN_INLINE_ALWAYS const ManifestFilePack *
@@ -346,18 +354,11 @@ manifestFilePackGet(const Manifest *const this, const unsigned int fileIdx)
     return *(ManifestFilePack **)lstGet(THIS_PUB(Manifest)->fileList, fileIdx);
 }
 
-// Get file name from file pack
-FN_INLINE_ALWAYS const String *
-manifestFilePackName(const ManifestFilePack *const filePack)
-{
-    return (const String *)filePack;
-}
-
 // Get file name
 FN_INLINE_ALWAYS const String *
 manifestFileNameGet(const Manifest *const this, const unsigned int fileIdx)
 {
-    return manifestFilePackName(manifestFilePackGet(this, fileIdx));
+    return (const String *)manifestFilePackGet(this, fileIdx);
 }
 
 // Get file by index

@@ -1708,6 +1708,19 @@ testRun(void)
             "load manifest");
 
         // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("unpack file reference index");
+
+        unsigned int referenceIdx = LIST_NOT_FOUND;
+        const ManifestFilePack *const priorPack = manifestFilePackFind(manifest, STRDEF("pg_data/base/32768/33000"));
+        TEST_RESULT_STR_Z(
+            manifestFileUnpackRef(manifest, priorPack, &referenceIdx).reference, "20190818-084502F", "prior backup label");
+        TEST_RESULT_UINT(referenceIdx, 1, "second reference in the manifest");
+
+        const ManifestFilePack *const currentPack = manifestFilePackFind(manifest, STRDEF("pg_data/postgresql.conf"));
+        TEST_RESULT_PTR(manifestFileUnpackRef(manifest, currentPack, &referenceIdx).reference, NULL, "current backup");
+        TEST_RESULT_UINT(referenceIdx, LIST_NOT_FOUND, "no reference index");
+
+        // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("manifest validation");
 
         // Munge files to produce errors

@@ -270,11 +270,12 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
 }
 
 FN_EXTERN ManifestFile
-manifestFileUnpack(const Manifest *const manifest, const ManifestFilePack *const filePack)
+manifestFileUnpackRef(const Manifest *const manifest, const ManifestFilePack *const filePack, unsigned int *const referenceIdx)
 {
     FUNCTION_TEST_BEGIN();
         FUNCTION_TEST_PARAM(MANIFEST, manifest);
         FUNCTION_TEST_PARAM_P(VOID, filePack);
+        FUNCTION_TEST_PARAM_P(VOID, referenceIdx);                  // Output only, so the value may be uninitialized
     FUNCTION_TEST_END();
 
     ASSERT(filePack != NULL);
@@ -325,11 +326,16 @@ manifestFileUnpack(const Manifest *const manifest, const ManifestFilePack *const
     }
 
     // Reference
+    unsigned int reference = LIST_NOT_FOUND;
+
     if (flag & (1 << manifestFilePackFlagReference))
     {
-        result.reference = strLstGet(
-            manifest->pub.referenceList, (unsigned int)cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX));
+        reference = (unsigned int)cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
+        result.reference = strLstGet(manifest->pub.referenceList, reference);
     }
+
+    if (referenceIdx != NULL)
+        *referenceIdx = reference;
 
     // Mode
     if (flag & (1 << manifestFilePackFlagMode))

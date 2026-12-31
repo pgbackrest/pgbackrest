@@ -2215,30 +2215,41 @@ testRun(void)
     // *****************************************************************************************************************************
     if (testBegin("restoreProcessQueue()"))
     {
+        // Truncating this value to either 24 or 32 bits would make it sort as 1
+        const uint64_t wideValue = (uint64_t)UINT32_MAX + 2;
+        const unsigned int maxKeyReferences = 254;
         Manifest *manifest = NULL;
 
-        OBJ_NEW_BASE_BEGIN(Manifest, .childQty = MEM_CONTEXT_QTY_MAX)
+        OBJ_NEW_BASE_BEGIN(Manifest, .childQty = MEM_CONTEXT_QTY_MAX, .allocQty = MEM_CONTEXT_QTY_MAX)
         {
             manifest = manifestNewInternal();
-            strLstAddZ(manifest->pub.referenceList, "20191101-000000F");
+
+            // Put a later backup before an earlier one to catch sorting by index instead of label
             strLstAddZ(manifest->pub.referenceList, "20191201-000000F_20191202-000000I");
+            strLstAddZ(manifest->pub.referenceList, "20191101-000000F");
+
+            for (unsigned int minute = 0; strLstSize(manifest->pub.referenceList) < maxKeyReferences; minute++)
+                strLstAddFmt(manifest->pub.referenceList, "20191203-%02u%02u00F", minute / 60, minute % 60);
+
+            // Test both limits: 255 is reserved for unpacking and 256 would wrap to 0, the code for the current backup.
+            strLstAddZ(manifest->pub.referenceList, "20191002-000000F");
+            strLstAddZ(manifest->pub.referenceList, "20191001-000000F");
 
             HRN_MANIFEST_TARGET_ADD(manifest, .name = MANIFEST_TARGET_PGDATA, .path = "/pg");
             HRN_MANIFEST_TARGET_ADD(
                 manifest, .name = "pg_tblspc/1", .path = "/ts1", .tablespaceId = 1, .tablespaceName = "ts1",
                 .type = manifestTargetTypeLink);
 
-            // Not bundled
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/empty1");
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/empty2");
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size8-1", .size = 8);
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size8-2", .size = 8, .reference = "20191101-000000F");
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size9", .size = 9);
-            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size4g", .size = (uint64_t)UINT32_MAX + 2);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size4g", .size = wideValue);
 
-            // Bundled in this backup and in prior backups that use the same bundle id
+            // Reuse bundle id 1 so sorting by offset alone would mix files from different backups
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off0", .size = 1, .bundleId = 1);
-            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off4g", .size = 1, .bundleId = 1, .bundleOffset = 0x100000001);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off4g", .size = 1, .bundleId = 1, .bundleOffset = wideValue);
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off2", .size = 1, .bundleId = 1, .bundleOffset = 2);
             HRN_MANIFEST_FILE_ADD(
                 manifest, .name = "pg_data/b1-full-off7", .size = 1, .bundleId = 1, .bundleOffset = 7,
@@ -2249,32 +2260,102 @@ testRun(void)
             HRN_MANIFEST_FILE_ADD(
                 manifest, .name = "pg_data/b1-incr-off0", .size = 1, .bundleId = 1,
                 .reference = "20191201-000000F_20191202-000000I");
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_data/b1-oldest", .size = 1, .bundleId = 1, .reference = "20191001-000000F");
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_data/b1-ref255", .size = 1, .bundleId = 1, .reference = "20191002-000000F");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-empty", .bundleId = 1, .bundleOffset = 9);
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b2-off0", .size = 1, .bundleId = 2);
-            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b4g-off0", .size = 1, .bundleId = 0x100000001);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b4g-off0", .size = 1, .bundleId = wideValue);
 
-            // Tablespace
+            // Files in the tablespace must sort independently of PGDATA
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_tblspc/1/empty");
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_tblspc/1/size3", .size = 3);
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_tblspc/1/b3-full-off9", .size = 1, .bundleId = 3, .bundleOffset = 9,
+                .reference = "20191101-000000F");
             HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_tblspc/1/b3-off0", .size = 1, .bundleId = 3);
         }
         OBJ_NEW_END();
 
         // -------------------------------------------------------------------------------------------------------------------------
-        TEST_TITLE("queue order");
+        TEST_TITLE("unbundled files sort by size");
 
+        ManifestFile file = {.size = UINT32_MAX};
+        const RestoreFileSortKey sizeKey = restoreFileSortKeyBuild(&file, maxKeyReferences + 1);
+        TEST_RESULT_UINT(sizeKey.sizeOrOffset, UINT32_MAX, "largest size that fits in the key");
+        TEST_RESULT_UINT(sizeKey.referenceCode, 0, "unbundled file ignores reference 256 when sorting");
+        file.size++;
+        TEST_RESULT_UINT(
+            restoreFileSortKeyBuild(&file, LIST_NOT_FOUND).referenceCode, restoreFileSortUnpack, "size exceeds 32 bits");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("bundled files sort by bundle id, backup label and offset");
+
+        file = (ManifestFile){.bundleId = 0xffffff, .bundleOffset = UINT32_MAX, .size = 1};
+        const RestoreFileSortKey bundleKey = restoreFileSortKeyBuild(&file, maxKeyReferences - 1);
+        TEST_RESULT_UINT(bundleKey.bundleId, 0xffffff, "largest bundle id that fits in the key");
+        TEST_RESULT_UINT(bundleKey.sizeOrOffset, UINT32_MAX, "largest offset that fits in the key");
+        TEST_RESULT_UINT(bundleKey.referenceCode, maxKeyReferences, "last reference that fits in the key");
+
+        file.bundleId++;
+        TEST_RESULT_UINT(
+            restoreFileSortKeyBuild(&file, LIST_NOT_FOUND).referenceCode, restoreFileSortUnpack, "bundle id exceeds 24 bits");
+        file.bundleId = 1;
+        TEST_RESULT_UINT(
+            restoreFileSortKeyBuild(&file, maxKeyReferences).referenceCode, restoreFileSortUnpack,
+            "reference 255 requires unpacking");
+        TEST_RESULT_UINT(
+            restoreFileSortKeyBuild(&file, maxKeyReferences + 1).referenceCode, restoreFileSortUnpack,
+            "reference 256 requires unpacking");
+
+        file.bundleOffset++;
+        TEST_RESULT_UINT(
+            restoreFileSortKeyBuild(&file, LIST_NOT_FOUND).referenceCode, restoreFileSortUnpack, "offset exceeds 32 bits");
+
+        file.bundleOffset = 0;
+        TEST_RESULT_UINT(restoreFileSortKeyBuild(&file, LIST_NOT_FOUND).referenceCode, 0, "current backup");
+        file.size = 0;
+        TEST_RESULT_UINT(
+            restoreFileSortKeyBuild(&file, LIST_NOT_FOUND).referenceCode, restoreFileSortUnpack, "empty bundle member sorts last");
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("sorting with and without keys produces the same restore queues");
+
+        // Include one byte for each of the 12 nonempty bundled files across both queues
+        const uint64_t sizeExpected = wideValue + 8 + 8 + 9 + 3 + 12;
         List *queueList = NULL;
 
-        TEST_RESULT_UINT(restoreProcessQueue(manifest, &queueList), (uint64_t)UINT32_MAX + 39, "total size");
-        TEST_RESULT_UINT(lstSize(queueList), 2, "queue per target");
+        TEST_RESULT_UINT(restoreProcessQueue(manifest, &queueList), sizeExpected, "total size with keys");
+        TEST_RESULT_UINT(lstSize(queueList), 2, "one queue per target");
+        TEST_RESULT_UINT(lstSize(*(List **)lstGet(queueList, 0)), 17, "pg_data queue size");
 
+        // Request an oversized array to test the fallback with the same small manifest
+        RestoreFileSortKey *const keyArray = restoreFileSortKeyArrayNew(UINT32_MAX / sizeof(RestoreFileSortKey));
+        TEST_RESULT_PTR(keyArray, NULL, "key array would exceed the allocation limit");
+        List *const packQueueList = lstNewP(sizeof(void *));
+        TEST_RESULT_UINT(restoreQueueListPopulate(manifest, packQueueList, keyArray), sizeExpected, "total size without keys");
+        TEST_RESULT_UINT(lstSize(packQueueList), lstSize(queueList), "same target count");
+
+        // Reorder the manifest as manifestSave() does. Each queue entry must still point to the same file.
+        lstSort(manifest->pub.fileList, sortOrderAsc);
         StringList *const queueOrder = strLstNew();
 
         for (unsigned int queueIdx = 0; queueIdx < lstSize(queueList); queueIdx++)
         {
             const List *const queue = *(List **)lstGet(queueList, queueIdx);
+            const List *const packQueue = *(List **)lstGet(packQueueList, queueIdx);
+            TEST_RESULT_UINT(lstSize(queue), lstSize(packQueue), "same queue size");
 
             for (unsigned int fileIdx = 0; fileIdx < lstSize(queue); fileIdx++)
-                strLstAdd(queueOrder, manifestFileUnpack(manifest, *(const ManifestFilePack **)lstGet(queue, fileIdx)).name);
+            {
+                const RestoreQueueItem *const item = lstGet(queue, fileIdx);
+                const RestoreQueueItem *const packItem = lstGet(packQueue, fileIdx);
+                TEST_RESULT_PTR(
+                    item->filePack, packItem->filePack,
+                    zNewFmt("same file in queue %u at position %u", queueIdx, fileIdx));
+                strLstAdd(queueOrder, manifestFileUnpack(manifest, item->filePack).name);
+            }
         }
 
         TEST_RESULT_STRLST_Z(
@@ -2283,6 +2364,8 @@ testRun(void)
             "pg_data/size9\n"
             "pg_data/size8-2\n"
             "pg_data/size8-1\n"
+            "pg_data/b1-oldest\n"
+            "pg_data/b1-ref255\n"
             "pg_data/b1-full-off3\n"
             "pg_data/b1-full-off7\n"
             "pg_data/b1-incr-off0\n"
@@ -2293,7 +2376,9 @@ testRun(void)
             "pg_data/b4g-off0\n"
             "pg_data/empty2\n"
             "pg_data/empty1\n"
+            "pg_data/b1-empty\n"
             "pg_tblspc/1/size3\n"
+            "pg_tblspc/1/b3-full-off9\n"
             "pg_tblspc/1/b3-off0\n"
             "pg_tblspc/1/empty\n",
             "largest first, then bundles in read order, then empty files");
