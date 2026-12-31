@@ -160,8 +160,7 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
 
     cvtUInt64ToVarInt128(flag, buffer, &bufferPos, sizeof(buffer));
 
-    // Store sort fields in the variable-length data if they do not fit in the header. An empty bundle member also needs its
-    // size to sort after nonempty files, but the header only has room for the offset.
+    // Store sort fields in the variable-length data if the header cannot represent them
     const unsigned int reference =
         file->reference == NULL ? 0 : strLstFindIdxP(manifest->pub.referenceList, file->reference, .required = true) + 1;
     const uint64_t sizeOrOffset = file->bundleId == 0 ? file->size : file->bundleOffset;

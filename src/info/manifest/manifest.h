@@ -340,7 +340,8 @@ typedef enum
     manifestFilePackReferenceWide = UINT8_MAX,                      // Sort fields are in the variable-length data
 } ManifestFilePackLimit;
 
-// Keep the sort fields at a fixed offset so restore can compare files without unpacking them
+// Keep the sort fields at a fixed offset so restore can compare files without unpacking them. Empty bundle members always use
+// the wide format because the header stores their offset rather than their size, and restore sorts empty files last.
 typedef struct ManifestFilePack
 {
     StringPub name;                                                 // Must be first for file name lookups

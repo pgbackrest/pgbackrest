@@ -175,8 +175,6 @@ restoreProcessQueue(const Manifest *const manifest, List **const queueList)
         for (unsigned int targetIdx = 0; targetIdx < strLstSize(targetList); targetIdx++)
             lstSort(*(List **)lstGet(*queueList, targetIdx), sortOrderAsc);
 
-        restoreProcessQueueComparatorManifest = NULL;
-
         // Move process queues to prior context
         lstMove(*queueList, memContextPrior());
     }
