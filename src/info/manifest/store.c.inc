@@ -160,8 +160,18 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
 
     cvtUInt64ToVarInt128(flag, buffer, &bufferPos, sizeof(buffer));
 
+    // Store sort fields in the variable-length data if they do not fit in the header. An empty bundle member also needs its
+    // size to sort after nonempty files, but the header only has room for the offset.
+    const unsigned int reference =
+        file->reference == NULL ? 0 : strLstFindIdxP(manifest->pub.referenceList, file->reference, .required = true) + 1;
+    const uint64_t sizeOrOffset = file->bundleId == 0 ? file->size : file->bundleOffset;
+    const bool wide =
+        sizeOrOffset > UINT32_MAX || file->bundleId > manifestFilePackBundleIdMax || reference >= manifestFilePackReferenceWide ||
+        (file->bundleId != 0 && file->size == 0);
+
     // Size
-    cvtUInt64ToVarInt128(file->size, buffer, &bufferPos, sizeof(buffer));
+    if (wide || file->bundleId != 0)
+        cvtUInt64ToVarInt128(file->size, buffer, &bufferPos, sizeof(buffer));
 
     // Original size
     if (flag & (1 << manifestFilePackFlagSizeOriginal))
@@ -190,11 +200,8 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
     }
 
     // Reference
-    if (file->reference != NULL)
-    {
-        cvtUInt64ToVarInt128(
-            strLstFindIdxP(manifest->pub.referenceList, file->reference, .required = true), buffer, &bufferPos, sizeof(buffer));
-    }
+    if (wide && reference != 0)
+        cvtUInt64ToVarInt128(reference - 1, buffer, &bufferPos, sizeof(buffer));
 
     // Mode
     if (flag & (1 << manifestFilePackFlagMode))
@@ -217,7 +224,7 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
     cvtUInt64ToVarInt128(file->sizeRepo, buffer, &bufferPos, sizeof(buffer));
 
     // Bundle
-    if (flag & (1 << manifestFilePackFlagBundle))
+    if (wide && (flag & (1 << manifestFilePackFlagBundle)))
     {
         cvtUInt64ToVarInt128(file->bundleId, buffer, &bufferPos, sizeof(buffer));
         cvtUInt64ToVarInt128(file->bundleOffset, buffer, &bufferPos, sizeof(buffer));
@@ -237,13 +244,20 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
     const size_t nameSize = strSize(file->name) + 1;
 
     uint8_t *const result = memNew(
-        sizeof(StringPub) + nameSize + bufferPos +
+        sizeof(ManifestFilePack) + nameSize + bufferPos +
         (file->checksumPageErrorList != NULL ?
              ALIGN_OFFSET(StringPub, nameSize + bufferPos) + sizeof(StringPub) + strSize(file->checksumPageErrorList) + 1 : 0));
 
-    // Create string object for the file name
-    *(StringPub *)result = (StringPub){.size = (unsigned int)strSize(file->name), .buffer = (char *)result + sizeof(StringPub)};
-    size_t resultPos = sizeof(StringPub);
+    // The file name and variable-length data follow the fixed header
+    *(ManifestFilePack *)result = (ManifestFilePack)
+    {
+        .name = {.size = (unsigned int)strSize(file->name), .buffer = (char *)result + sizeof(ManifestFilePack)},
+        .sizeOrOffset = (uint32_t)sizeOrOffset,
+        .bundleId = (uint32_t)file->bundleId & manifestFilePackBundleIdMax,
+        .reference = wide ? manifestFilePackReferenceWide : (uint8_t)reference,
+    };
+
+    size_t resultPos = sizeof(ManifestFilePack);
 
     memcpy(result + resultPos, (const uint8_t *)strZ(file->name), nameSize);
     resultPos += nameSize;
@@ -270,12 +284,11 @@ manifestFilePack(const Manifest *const manifest, const ManifestFile *const file)
 }
 
 FN_EXTERN ManifestFile
-manifestFileUnpackRef(const Manifest *const manifest, const ManifestFilePack *const filePack, unsigned int *const referenceIdx)
+manifestFileUnpack(const Manifest *const manifest, const ManifestFilePack *const filePack)
 {
     FUNCTION_TEST_BEGIN();
         FUNCTION_TEST_PARAM(MANIFEST, manifest);
         FUNCTION_TEST_PARAM_P(VOID, filePack);
-        FUNCTION_TEST_PARAM_P(VOID, referenceIdx);                  // Output only, so the value may be uninitialized
     FUNCTION_TEST_END();
 
     ASSERT(filePack != NULL);
@@ -286,7 +299,7 @@ manifestFileUnpackRef(const Manifest *const manifest, const ManifestFilePack *co
 
     // Name
     result.name = (const String *)filePack;
-    bufferPos += sizeof(StringPub) + strSize(result.name) + 1;
+    bufferPos += sizeof(ManifestFilePack) + strSize(result.name) + 1;
 
     // Flags
     const uint64_t flag = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
@@ -296,7 +309,12 @@ manifestFileUnpackRef(const Manifest *const manifest, const ManifestFilePack *co
     result.resume = (flag >> manifestFilePackFlagResume) & 1;
 
     // Size
-    result.size = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
+    const bool wide = filePack->reference == manifestFilePackReferenceWide;
+
+    if (wide || filePack->bundleId != 0)
+        result.size = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
+    else
+        result.size = filePack->sizeOrOffset;
 
     // Original size
     if (flag & (1 << manifestFilePackFlagSizeOriginal))
@@ -326,16 +344,13 @@ manifestFileUnpackRef(const Manifest *const manifest, const ManifestFilePack *co
     }
 
     // Reference
-    unsigned int reference = LIST_NOT_FOUND;
-
     if (flag & (1 << manifestFilePackFlagReference))
     {
-        reference = (unsigned int)cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
-        result.reference = strLstGet(manifest->pub.referenceList, reference);
-    }
+        const unsigned int referenceIdx =
+            wide ? (unsigned int)cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX) : filePack->reference - 1U;
 
-    if (referenceIdx != NULL)
-        *referenceIdx = reference;
+        result.reference = strLstGet(manifest->pub.referenceList, referenceIdx);
+    }
 
     // Mode
     if (flag & (1 << manifestFilePackFlagMode))
@@ -366,8 +381,16 @@ manifestFileUnpackRef(const Manifest *const manifest, const ManifestFilePack *co
     // Bundle
     if (flag & (1 << manifestFilePackFlagBundle))
     {
-        result.bundleId = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
-        result.bundleOffset = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
+        if (wide)
+        {
+            result.bundleId = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
+            result.bundleOffset = cvtUInt64FromVarInt128((const uint8_t *)filePack, &bufferPos, UINT_MAX);
+        }
+        else
+        {
+            result.bundleId = filePack->bundleId;
+            result.bundleOffset = filePack->sizeOrOffset;
+        }
     }
 
     // Block incremental

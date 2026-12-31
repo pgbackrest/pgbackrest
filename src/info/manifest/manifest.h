@@ -334,18 +334,23 @@ manifestDbTotal(const Manifest *const this)
 /***********************************************************************************************************************************
 File functions and getters/setters
 ***********************************************************************************************************************************/
-typedef struct ManifestFilePack ManifestFilePack;
+typedef enum
+{
+    manifestFilePackBundleIdMax = 0xffffff,
+    manifestFilePackReferenceWide = UINT8_MAX,                      // Sort fields are in the variable-length data
+} ManifestFilePackLimit;
 
-// Unpack a file and optionally return the backup's index in manifestReferenceList(), or LIST_NOT_FOUND for the current backup
-FN_EXTERN ManifestFile manifestFileUnpackRef(
-    const Manifest *manifest, const ManifestFilePack *filePack, unsigned int *referenceIdx);
+// Keep the sort fields at a fixed offset so restore can compare files without unpacking them
+typedef struct ManifestFilePack
+{
+    StringPub name;                                                 // Must be first for file name lookups
+    uint32_t sizeOrOffset;                                          // File size if unbundled, otherwise bundle offset
+    uint32_t bundleId : 24;
+    uint32_t reference : 8;                                         // One-based reference index, zero for the current backup
+} ManifestFilePack;
 
 // Unpack file pack returned by manifestFilePackGet()
-FN_INLINE_ALWAYS ManifestFile
-manifestFileUnpack(const Manifest *const manifest, const ManifestFilePack *const filePack)
-{
-    return manifestFileUnpackRef(manifest, filePack, NULL);
-}
+FN_EXTERN ManifestFile manifestFileUnpack(const Manifest *manifest, const ManifestFilePack *filePack);
 
 // Get file in pack format by index
 FN_INLINE_ALWAYS const ManifestFilePack *
