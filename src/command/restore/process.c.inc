@@ -41,7 +41,7 @@ restoreFileSort(const ManifestFilePack *const filePack, const bool referenceDiff
         };
 
         if (referenceDiff && filePack->bundleId != 0 && filePack->reference != 0)
-            result.reference = strLstGet(manifestReferenceList(restoreProcessQueueComparatorManifest), filePack->reference - 1);
+            result.reference = strLstGet(manifestReferenceList(restoreProcessQueueComparatorManifest), filePack->reference - 1U);
     }
 
     return result;
