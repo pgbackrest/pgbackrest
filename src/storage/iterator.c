@@ -23,6 +23,7 @@ struct StorageIterator
     SortOrder sortOrder;                                            // Sort order
     time_t targetTime;                                              // List max version <= time
     const String *expression;                                       // Match expression
+    const StringList *expressionPrefixList;                         // Match expression prefixes
     RegExp *regExp;                                                 // Parsed match expression
 
     List *stack;                                                    // Stack of info lists
@@ -41,7 +42,8 @@ typedef struct StorageIteratorInfo
 } StorageIteratorInfo;
 
 /***********************************************************************************************************************************
-Check a path and add it to the stack if it exists and has content
+Check a path and add it to the stack if it exists and has content. A subpath is not checked when the expression prefixes exclude
+all names in the subpath.
 ***********************************************************************************************************************************/
 typedef struct StorageItrPathAddResult
 {
@@ -63,10 +65,38 @@ storageItrPathAdd(StorageIterator *const this, const String *const pathSub)
 
     MEM_CONTEXT_TEMP_BEGIN()
     {
+        const String *path = this->path;
+        const String *expression = this->expression;
+        bool skip = false;
+
+        // The expression is relative to the root path so it is not passed to the driver for a subpath
+        if (pathSub != NULL)
+        {
+            path = strNewFmt("%s/%s", strZ(this->path), strZ(pathSub));
+            expression = NULL;
+
+            // Skip the subpath when names in the subpath cannot begin with any expression prefix
+            if (this->expressionPrefixList != NULL)
+            {
+                const String *const namePrefix = strNewFmt("%s/", strZ(pathSub));
+
+                skip = true;
+
+                for (unsigned int prefixIdx = 0; skip && prefixIdx < strLstSize(this->expressionPrefixList); prefixIdx++)
+                {
+                    const String *const prefix = strLstGet(this->expressionPrefixList, prefixIdx);
+
+                    // A name in the subpath may match when the subpath begins with the prefix or the prefix begins with the subpath
+                    skip = !strBeginsWith(namePrefix, prefix) && !strBeginsWith(prefix, namePrefix);
+                }
+            }
+        }
+
         // Get path content
-        StorageList *const list = storageInterfaceListP(
-            this->driver, pathSub == NULL ? this->path : strNewFmt("%s/%s", strZ(this->path), strZ(pathSub)), this->level,
-            .expression = this->expression, .targetTime = this->targetTime);
+        StorageList *const list =
+            skip ?
+                NULL :
+                storageInterfaceListP(this->driver, path, this->level, .expression = expression, .targetTime = this->targetTime);
 
         // If path exists
         if (list != NULL)
@@ -152,9 +182,12 @@ storageItrNew(
                 .returnedNext = true,
             };
 
-            // Compile regular expression
+            // Compile regular expression and get the prefixes
             if (this->expression != NULL)
+            {
                 this->regExp = regExpNew(this->expression);
+                this->expressionPrefixList = regExpPrefixList(this->expression);
+            }
 
             // If root path does not exist
             if (!storageItrPathAdd(this, NULL).exists)
