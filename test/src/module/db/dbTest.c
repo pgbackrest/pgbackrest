@@ -195,6 +195,7 @@ testRun(void)
             HRN_PQ_SCRIPT_CONNECT(1, "dbname='backupdb' port=5432"),
             HRN_PQ_SCRIPT_SET_SEARCH_PATH(1),
             HRN_PQ_SCRIPT_SET_CLIENT_ENCODING(1),
+            HRN_PQ_SCRIPT_SET_STATEMENT_TIMEOUT(1),
 
             // Return NULL for a row in pg_settings
             {.session = 1, .function = HRN_PQ_SENDQUERY,
