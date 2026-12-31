@@ -20,6 +20,7 @@ Azure Storage
 #include "common/type/xml.h"
 #include "storage/azure/read.h"
 #include "storage/azure/write.h"
+#include "storage/posix/storage.h"
 
 /***********************************************************************************************************************************
 Defaults
@@ -109,12 +110,102 @@ struct StorageAzure
 
     uint64_t fileId;                                                // Id to used to make file block identifiers unique
 
-    // For Azure managed identities authentication
+    // For Azure managed identities and web identity authentication
     HttpClient *credHttpClient;                                     // HTTP client to service credential requests
     const String *credHost;                                         // Credentials host
     String *accessToken;                                            // Access token
     time_t accessTokenExpirationTime;                               // Time the access token expires
+
+    // For web identity authentication
+    const String *tenantId;                                         // Tenant id
+    const String *clientId;                                         // Client id
+    const String *federatedTokenFile;                               // File containing the federated token
 };
+
+/***********************************************************************************************************************************
+Create access token request for Azure managed identities
+***********************************************************************************************************************************/
+static HttpRequest *
+storageAzureAuthAuto(StorageAzure *const this)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(STORAGE_AZURE, this);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
+
+    HttpRequest *result;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        HttpHeader *const header = httpHeaderNew(NULL);
+        httpHeaderAdd(header, STRDEF("Metadata"), TRUE_STR);
+        httpHeaderAdd(header, HTTP_HEADER_HOST_STR, this->credHost);
+        httpHeaderAdd(header, HTTP_HEADER_CONTENT_LENGTH_STR, ZERO_STR);
+
+        HttpQuery *const query = httpQueryNewP();
+        httpQueryAdd(query, AZURE_QUERY_API_VERSION, STRDEF(AZURE_CREDENTIAL_API_VERSION));
+        httpQueryAdd(query, AZURE_QUERY_RESOURCE, strNewFmt("https://%s", strZ(this->host)));
+
+        result = httpRequestMove(
+            httpRequestNewP(
+                this->credHttpClient, HTTP_VERB_GET_STR, STRDEF(AZURE_CREDENTIAL_PATH), .header = header, .query = query),
+            memContextPrior());
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN(HTTP_REQUEST, result);
+}
+
+/***********************************************************************************************************************************
+Create access token request for workload identity federation
+
+Documentation is found at: https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation and
+https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow (federated credential).
+***********************************************************************************************************************************/
+static HttpRequest *
+storageAzureAuthWebId(StorageAzure *const this)
+{
+    FUNCTION_LOG_BEGIN(logLevelDebug);
+        FUNCTION_LOG_PARAM(STORAGE_AZURE, this);
+    FUNCTION_LOG_END();
+
+    ASSERT(this != NULL);
+
+    HttpRequest *result;
+
+    MEM_CONTEXT_TEMP_BEGIN()
+    {
+        // Load the federated token from the file
+        const String *const federatedToken = strNewBuf(
+            storageGetP(storageNewReadP(storagePosixNewP(FSLASH_STR), this->federatedTokenFile)));
+
+        // Build form content
+        HttpQuery *const contentQuery = httpQueryNewP();
+        httpQueryAdd(contentQuery, STRDEF("scope"), STRDEF("https://storage.azure.com/.default"));
+        httpQueryAdd(contentQuery, STRDEF("client_id"), this->clientId);
+        httpQueryAdd(contentQuery, STRDEF("client_assertion"), federatedToken);
+        httpQueryAdd(
+            contentQuery, STRDEF("client_assertion_type"), STRDEF("urn:ietf:params:oauth:client-assertion-type:jwt-bearer"));
+        httpQueryAdd(contentQuery, STRDEF("grant_type"), STRDEF("client_credentials"));
+
+        const String *const content = httpQueryRenderP(contentQuery);
+
+        HttpHeader *const header = httpHeaderNew(NULL);
+        httpHeaderAdd(header, HTTP_HEADER_HOST_STR, this->credHost);
+        httpHeaderAdd(header, HTTP_HEADER_CONTENT_TYPE_STR, HTTP_HEADER_CONTENT_TYPE_APP_FORM_URL_STR);
+        httpHeaderAdd(header, HTTP_HEADER_CONTENT_LENGTH_STR, strNewFmt("%zu", strSize(content)));
+
+        result = httpRequestMove(
+            httpRequestNewP(
+                this->credHttpClient, HTTP_VERB_POST_STR, strNewFmt("/%s/oauth2/v2.0/token", strZ(this->tenantId)),
+                .header = header, .content = BUFSTR(content)),
+            memContextPrior());
+    }
+    MEM_CONTEXT_TEMP_END();
+
+    FUNCTION_LOG_RETURN(HTTP_REQUEST, result);
+}
 
 /***********************************************************************************************************************************
 Generate authorization header and add it to the supplied header list
@@ -227,26 +318,15 @@ storageAzureAuth(
                     "SharedKey %s:%s", strZ(this->account),
                     strZ(strNewEncode(encodingBase64, cryptoHmacOne(hashTypeSha256, this->sharedKey, BUFSTR(stringToSign))))));
         }
-        // Auto authentication
-        else if (this->keyType == storageAzureKeyTypeAuto)
+        // Auto and web identity authentication
+        else if (this->keyType == storageAzureKeyTypeAuto || this->keyType == storageAzureKeyTypeWebId)
         {
             const time_t timeBegin = time(NULL);
 
             if (timeBegin >= this->accessTokenExpirationTime)
             {
-                // Retrieve the access token via the Managed Identities endpoint
-                HttpHeader *const authHeader = httpHeaderNew(NULL);
-                httpHeaderAdd(authHeader, STRDEF("Metadata"), TRUE_STR);
-                httpHeaderAdd(authHeader, HTTP_HEADER_HOST_STR, this->credHost);
-                httpHeaderAdd(authHeader, HTTP_HEADER_CONTENT_LENGTH_STR, ZERO_STR);
-
-                HttpQuery *const authQuery = httpQueryNewP();
-                httpQueryAdd(authQuery, AZURE_QUERY_API_VERSION, STRDEF(AZURE_CREDENTIAL_API_VERSION));
-                httpQueryAdd(authQuery, AZURE_QUERY_RESOURCE, strNewFmt("https://%s", strZ(this->host)));
-
-                HttpRequest *const request = httpRequestNewP(
-                    this->credHttpClient, HTTP_VERB_GET_STR, STRDEF(AZURE_CREDENTIAL_PATH), .header = authHeader,
-                    .query = authQuery);
+                HttpRequest *const request =
+                    this->keyType == storageAzureKeyTypeAuto ? storageAzureAuthAuto(this) : storageAzureAuthWebId(this);
                 HttpResponse *const response = httpRequestResponse(request, true);
 
                 // Set the access_token on success and store an expiration time when we should re-fetch it
@@ -1001,9 +1081,11 @@ FN_EXTERN Storage *
 storageAzureNew(
     const String *const path, const bool write, const time_t targetTime, StoragePathExpressionCallback pathExpressionFunction,
     const String *const container, const String *const account, const StorageAzureKeyType keyType, const String *const key,
-    const size_t blockSize, const KeyValue *const tag, const String *const endpoint, const StorageAzureUriStyle uriStyle,
-    const unsigned int port, const TimeMSec timeout, const HttpProtocolType protocolType, const bool verifyPeer,
-    const String *const caFile, const String *const caPath, const unsigned int prefetch, const uint64_t readOver)
+    const String *const tenantId, const String *const clientId, const String *const authorityHost,
+    const String *const federatedTokenFile, const size_t blockSize, const KeyValue *const tag, const String *const endpoint,
+    const StorageAzureUriStyle uriStyle, const unsigned int port, const TimeMSec timeout, const HttpProtocolType protocolType,
+    const bool verifyPeer, const String *const caFile, const String *const caPath, const unsigned int prefetch,
+    const uint64_t readOver)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
         FUNCTION_LOG_PARAM(STRING, path);
@@ -1014,6 +1096,10 @@ storageAzureNew(
         FUNCTION_TEST_PARAM(STRING, account);
         FUNCTION_LOG_PARAM(STRING_ID, keyType);
         FUNCTION_TEST_PARAM(STRING, key);
+        FUNCTION_LOG_PARAM(STRING, tenantId);
+        FUNCTION_LOG_PARAM(STRING, clientId);
+        FUNCTION_LOG_PARAM(STRING, authorityHost);
+        FUNCTION_LOG_PARAM(STRING, federatedTokenFile);
         FUNCTION_LOG_PARAM(SIZE, blockSize);
         FUNCTION_LOG_PARAM(KEY_VALUE, tag);
         FUNCTION_LOG_PARAM(STRING, endpoint);
@@ -1032,7 +1118,7 @@ storageAzureNew(
     ASSERT(container != NULL);
     ASSERT(account != NULL);
     ASSERT(endpoint != NULL);
-    ASSERT(keyType == storageAzureKeyTypeAuto || key != NULL);
+    ASSERT(keyType == storageAzureKeyTypeAuto || keyType == storageAzureKeyTypeWebId || key != NULL);
     ASSERT(blockSize != 0);
 
     OBJ_NEW_BEGIN(StorageAzure, .childQty = MEM_CONTEXT_QTY_MAX)
@@ -1073,6 +1159,29 @@ storageAzureNew(
                 this->credHttpClient = httpClientNew(
                     sckClientNew(this->credHost, AZURE_CREDENTIAL_PORT, timeout, timeout), timeout);
                 break;
+
+            case storageAzureKeyTypeWebId:
+            {
+                ASSERT(tenantId != NULL);
+                ASSERT(clientId != NULL);
+                ASSERT(authorityHost != NULL);
+                ASSERT(federatedTokenFile != NULL);
+
+                const HttpUrl *const hostUrl = httpUrlNewParseP(authorityHost, .type = httpProtocolTypeHttps);
+
+                this->tenantId = strDup(tenantId);
+                this->clientId = strDup(clientId);
+                this->federatedTokenFile = strDup(federatedTokenFile);
+                this->credHost = httpUrlHost(hostUrl);
+
+                this->accessToken = strNew();
+                this->credHttpClient = httpClientNew(
+                    tlsClientNewP(
+                        sckClientNew(this->credHost, httpUrlPort(hostUrl), timeout, timeout), this->credHost, timeout, timeout,
+                        true, .caFile = caFile, .caPath = caPath),
+                    timeout);
+                break;
+            }
 
             // Store shared key
             case storageAzureKeyTypeShared:
