@@ -31,25 +31,25 @@ testRun(void)
         hrnCfgArgKeyRawZ(argList, cfgOptRepoRetentionFull, 1, "1");
         hrnCfgArgKeyRawZ(argList, cfgOptRepoRetentionFull, 2, "1");
         hrnCfgArgKeyRawZ(argList, cfgOptRepoPath, 2, "/repo2");
-        hrnCfgArgRawZ(argList, cfgOptRepo, "1");
+        hrnCfgArgRawZ(argList, cfgOptRepo, "2");
         HRN_CFG_LOAD(cfgCmdBackup, argList, .noStd = true);
 
         TEST_RESULT_VOID(cmdLockAcquireP(), "acquire backup lock");
         TEST_ERROR(cmdLockAcquireP(), AssertError, "lock is already held by this process");
-        TEST_STORAGE_LIST(storageTest, NULL, "test-backup-1.lock\n", .comment = "check lock file");
+        TEST_STORAGE_LIST(storageTest, NULL, "test-backup-2.lock\n", .comment = "check lock file");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("write backup data");
 
         TEST_RESULT_VOID(
-            cmdLockWriteP(.percentComplete = VARUINT(5555), .sizeComplete = VARUINT64(1754824), .size = VARUINT64(3159000)),
+            cmdLockWriteP(1, .percentComplete = VARUINT(5555), .sizeComplete = VARUINT64(1754824), .size = VARUINT64(3159000)),
             "write backup data");
 
         // -------------------------------------------------------------------------------------------------------------------------
         TEST_TITLE("read backup data");
 
         LockReadResult lockReadResult;
-        TEST_ASSIGN(lockReadResult, cmdLockRead(lockTypeBackup, STRDEF("test"), 0), "read backup data");
+        TEST_ASSIGN(lockReadResult, cmdLockRead(lockTypeBackup, STRDEF("test"), 1), "read backup data");
         TEST_RESULT_UINT(lockReadResult.status, lockReadStatusValid, "check status");
         TEST_RESULT_UINT(varUInt(lockReadResult.data.percentComplete), 5555, "check percent complete");
         TEST_RESULT_UINT(varUInt64(lockReadResult.data.sizeComplete), 1754824, "check size complete");

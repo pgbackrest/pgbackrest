@@ -1258,6 +1258,7 @@ testRun(void)
 
                 hrnTimeMSecSetOne(1765190120000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create restore lock");
+                hrnTimeMSecSetOne(1765190180000);
                 TEST_RESULT_VOID(
                     lockWriteP(
                         lockFileName, .percentComplete = VARUINT(1234), .sizeComplete = VARUINT64(389820),
@@ -1746,8 +1747,14 @@ testRun(void)
                                 "\"code\":4,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
-                                    "\"timestamp\":{\"start\":1765190120}}"
+                                    "\"restore\":{"
+                                        "\"held\":true,"
+                                        "\"repo\":["
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":389820,"
+                                            "\"timestamp\":{\"progress\":1765190180,\"start\":1765190120}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":389820,\"timestamp\":{\"start\":1765190120}"
+                                    "}"
                                 "},"
                                 "\"message\":\"different across repos\""
                             "}"
@@ -1808,8 +1815,14 @@ testRun(void)
                                 "\"code\":0,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
-                                    "\"timestamp\":{\"start\":1765190120}}"
+                                    "\"restore\":{"
+                                        "\"held\":true,"
+                                        "\"repo\":["
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":389820,"
+                                            "\"timestamp\":{\"progress\":1765190180,\"start\":1765190120}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":389820,\"timestamp\":{\"start\":1765190120}"
+                                    "}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -1860,6 +1873,7 @@ testRun(void)
 
                 hrnTimeMSecSetOne(1765190020000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo1Restore), true, "create restore lock");
+                hrnTimeMSecSetOne(1765190100000);
                 TEST_RESULT_VOID(
                     lockWriteP(
                         lockFileStanza1Repo1Restore, .size = VARUINT64(3159000), .sizeComplete = VARUINT64(1754830),
@@ -1870,6 +1884,7 @@ testRun(void)
 
                 hrnTimeMSecSetOne(1765190010000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileStanza1Repo2Restore), true, "create restore lock");
+                hrnTimeMSecSetOne(1765190110000);
                 TEST_RESULT_VOID(
                     lockWriteP(
                         lockFileStanza1Repo2Restore, .size = VARUINT64(3159000), .sizeComplete = VARUINT64(2369250),
@@ -1902,6 +1917,7 @@ testRun(void)
 
                 hrnTimeMSecSetOne(1765190120000);
                 TEST_RESULT_BOOL(lockAcquireP(lockFileName), true, "create restore lock");
+                hrnTimeMSecSetOne(1765190180000);
                 TEST_RESULT_VOID(
                     lockWriteP(
                         lockFileName, .percentComplete = VARUINT(1234), .sizeComplete = VARUINT64(389820),
@@ -1931,6 +1947,8 @@ testRun(void)
                     "    status: ok (backup/expire running - 65.28% complete, restore running - 65.28% complete)\n"
                     "        repo1 backup: 55.55% complete\n"
                     "        repo2 backup: 75.00% complete\n"
+                    "        repo1 restore: 55.55% complete\n"
+                    "        repo2 restore: 75.00% complete\n"
                     "    cipher: mixed\n"
                     "        repo1: none\n"
                     "        repo2: aes-256-cbc\n"
@@ -2028,6 +2046,8 @@ testRun(void)
                     "    status: ok (backup/expire running - 65.28% complete, restore running - 65.28% complete)\n"
                     "        repo1 backup: 55.55% complete\n"
                     "        repo2 backup: 75.00% complete\n"
+                    "        repo1 restore: 55.55% complete\n"
+                    "        repo2 restore: 75.00% complete\n"
                     "\n"
                     "stanza: stanza2\n"
                     "    status: ok (backup/expire running - 55.55% complete)\n"
@@ -2059,8 +2079,16 @@ testRun(void)
                                         "],"
                                         "\"size\":6318000,\"size-cplt\":4124080,\"timestamp\":{\"start\":1765190000}"
                                     "},"
-                                    "\"restore\":{\"held\":true,\"size\":6318000,\"size-cplt\":4124080,"
-                                    "\"timestamp\":{\"start\":1765190010}}"
+                                    "\"restore\":{"
+                                        "\"held\":true,"
+                                        "\"repo\":["
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":1754830,"
+                                            "\"timestamp\":{\"progress\":1765190100,\"start\":1765190020}},"
+                                            "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
+                                            "\"timestamp\":{\"progress\":1765190110,\"start\":1765190010}}"
+                                        "],"
+                                        "\"size\":6318000,\"size-cplt\":4124080,\"timestamp\":{\"start\":1765190010}"
+                                    "}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -2097,8 +2125,14 @@ testRun(void)
                                 "\"code\":0,"
                                 "\"lock\":{"
                                     "\"backup\":{\"held\":false},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":389820,"
-                                    "\"timestamp\":{\"start\":1765190120}}"
+                                    "\"restore\":{"
+                                        "\"held\":true,"
+                                        "\"repo\":["
+                                            "{\"key\":1,\"size\":3159000,\"size-cplt\":389820,"
+                                            "\"timestamp\":{\"progress\":1765190180,\"start\":1765190120}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":389820,\"timestamp\":{\"start\":1765190120}"
+                                    "}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"
@@ -2142,8 +2176,14 @@ testRun(void)
                                         "],"
                                         "\"size\":3159000,\"size-cplt\":2369250,\"timestamp\":{\"start\":1765190060}"
                                     "},"
-                                    "\"restore\":{\"held\":true,\"size\":3159000,\"size-cplt\":2369250,"
-                                    "\"timestamp\":{\"start\":1765190010}}"
+                                    "\"restore\":{"
+                                        "\"held\":true,"
+                                        "\"repo\":["
+                                            "{\"key\":2,\"size\":3159000,\"size-cplt\":2369250,"
+                                            "\"timestamp\":{\"progress\":1765190110,\"start\":1765190010}}"
+                                        "],"
+                                        "\"size\":3159000,\"size-cplt\":2369250,\"timestamp\":{\"start\":1765190010}"
+                                    "}"
                                 "},"
                                 "\"message\":\"ok\""
                             "}"

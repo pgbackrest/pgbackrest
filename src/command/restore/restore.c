@@ -198,7 +198,7 @@ cmdRestore(void)
         // Initialize percent complete and bytes completed/total
         unsigned int currentPercentComplete = 0;
         cmdLockWriteP(
-            .percentComplete = VARUINT(currentPercentComplete), .sizeComplete = VARUINT64(sizeRestored),
+            jobData.repoIdx, .percentComplete = VARUINT(currentPercentComplete), .sizeComplete = VARUINT64(sizeRestored),
             .size = VARUINT64(sizeTotal));
 
         unsigned int checksumErrorFileTotal = 0;
@@ -212,8 +212,8 @@ cmdRestore(void)
                 for (unsigned int jobIdx = 0; jobIdx < completed; jobIdx++)
                 {
                     sizeRestored = restoreJobResult(
-                        jobData.manifest, protocolParallelResult(parallelExec), jobData.zeroExp, sizeTotal, sizeRestored,
-                        &checksumErrorFileTotal, &currentPercentComplete);
+                        jobData.manifest, protocolParallelResult(parallelExec), jobData.repoIdx, jobData.zeroExp, sizeTotal,
+                        sizeRestored, &checksumErrorFileTotal, &currentPercentComplete);
                 }
 
                 // Reset the memory context occasionally so we don't use too much memory or slow down processing

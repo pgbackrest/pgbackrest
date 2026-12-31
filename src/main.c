@@ -155,7 +155,7 @@ main(int argListSize, const char *argList[])
                         cmdBegin();
 
                         // Null out any backup percent complete value in the backup lock file
-                        cmdLockWriteP();
+                        cmdLockWriteP(cfgOptionGroupIdxDefault(cfgOptGrpRepo));
 
                         // Run expire
                         cmdExpire();

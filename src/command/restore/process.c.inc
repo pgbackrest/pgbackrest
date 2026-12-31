@@ -201,12 +201,14 @@ restoreFilePgPath(const Manifest *const manifest, const String *const manifestNa
 
 static uint64_t
 restoreJobResult(
-    const Manifest *const manifest, ProtocolParallelJob *const job, RegExp *const zeroExp, const uint64_t sizeTotal,
-    uint64_t sizeRestored, unsigned int *const checksumErrorFileTotal, unsigned int *const currentPercentComplete)
+    const Manifest *const manifest, ProtocolParallelJob *const job, const unsigned int repoIdx, RegExp *const zeroExp,
+    const uint64_t sizeTotal, uint64_t sizeRestored, unsigned int *const checksumErrorFileTotal,
+    unsigned int *const currentPercentComplete)
 {
     FUNCTION_LOG_BEGIN(logLevelDebug);
         FUNCTION_LOG_PARAM(MANIFEST, manifest);
         FUNCTION_LOG_PARAM(PROTOCOL_PARALLEL_JOB, job);
+        FUNCTION_LOG_PARAM(UINT, repoIdx);
         FUNCTION_LOG_PARAM(REGEXP, zeroExp);
         FUNCTION_LOG_PARAM(UINT64, sizeTotal);
         FUNCTION_LOG_PARAM(UINT64, sizeRestored);
@@ -324,7 +326,7 @@ restoreJobResult(
             {
                 *currentPercentComplete = percentComplete;
                 cmdLockWriteP(
-                    .percentComplete = VARUINT(*currentPercentComplete), .sizeComplete = VARUINT64(sizeRestored),
+                    repoIdx, .percentComplete = VARUINT(*currentPercentComplete), .sizeComplete = VARUINT64(sizeRestored),
                     .size = VARUINT64(sizeTotal));
             }
         }
