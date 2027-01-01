@@ -296,7 +296,7 @@ jsonReadPush(JsonRead *const this, const JsonType type, const bool key)
 
     if (!lstEmpty(this->stack))
     {
-        JsonWriteStack *const item = lstGetLast(this->stack);
+        JsonReadStack *const item = lstGetLast(this->stack);
 
         // If this is a key check that a key has not been read since the last value
         if (key)
@@ -640,12 +640,15 @@ jsonReadKeyExpect(JsonRead *const this, const String *const key)
     // Check that we are currently reading an object
     jsonReadConsumeWhiteSpace(this);
 
-    JsonWriteStack *const item = lstGetLast(this->stack);
-    ASSERT(item->type == jsonTypeObjectBegin);
+    ASSERT_DECLARE(const JsonReadStack *const container = lstGetLast(this->stack));
+    ASSERT(container->type == jsonTypeObjectBegin);
 
     // Read until object end
     while (jsonReadTypeNextIgnoreComma(this) != jsonTypeObjectEnd)
     {
+        // Get the object for each key. Skipping a value can move the stack.
+        JsonReadStack *const item = lstGetLast(this->stack);
+
         // Save state before reading the key
         const char *const jsonBeforeKey = this->json;
         const bool firstBeforeKey = item->first;
