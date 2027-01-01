@@ -430,6 +430,17 @@
 
                 <p>Check for linefeeds when saving info and manifest files.</p>
             </release-item>
+
+            <release-item>
+                <github-pull-request id="2975"/>
+
+                <release-item-contributor-list>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix <code>lstClear()</code> after the first item has been removed.</p>
+            </release-item>
         </release-development-list>
     </release-core-list>
 
