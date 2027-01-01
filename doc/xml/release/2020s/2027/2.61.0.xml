@@ -68,6 +68,20 @@
             </release-item>
 
             <release-item>
+                <github-pull-request id="2974"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="xu.ziqiang"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix possible crash when <proper>S3</proper> credential renewal fails.</p>
+
+                <p>Temporary credentials are renewed shortly before they expire. When the renewal failed, e.g. because the credential service was temporarily unavailable, the next <proper>S3</proper> request freed the old credentials a second time and could crash. The next request now tries the renewal again. This affected all values of <br-option>repo-s3-key-type</br-option> except <id>shared</id>.</p>
+            </release-item>
+
+            <release-item>
                 <github-pull-request id="2963"/>
 
                 <release-item-contributor-list>
