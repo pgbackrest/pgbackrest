@@ -831,11 +831,20 @@ testRun(void)
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("cancel handler");
 
+                ProtocolClientSession *sessionStored = protocolClientSessionNewP(
+                    client, TEST_PROTOCOL_COMMAND_COMPLEX, .async = true);
+
+                TEST_RESULT_BOOL(
+                    pckReadBoolP(protocolClientSessionOpenP(sessionStored, .param = commandOpenParam)), true, "open succeed");
+                TEST_RESULT_VOID(protocolClientSessionRequestAsyncP(sessionStored), "async request");
+
                 session = protocolClientSessionNewP(client, TEST_PROTOCOL_COMMAND_COMPLEX);
 
                 TEST_RESULT_BOOL(
                     pckReadBoolP(protocolClientSessionOpenP(session, .param = commandOpenParam)), true, "open succeed");
+                TEST_RESULT_BOOL(sessionStored->stored, true, "response stored");
                 TEST_RESULT_VOID(protocolClientSessionFree(session), "free request");
+                TEST_RESULT_VOID(protocolClientSessionFree(sessionStored), "free request with stored response");
 
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("free client");

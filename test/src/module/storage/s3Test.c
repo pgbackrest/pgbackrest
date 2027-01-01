@@ -918,27 +918,6 @@ testRun(void)
                     strZ(credRole), strZ(credRole));
 
                 // -----------------------------------------------------------------------------------------------------------------
-                TEST_TITLE("invalid code when retrieving temp credentials");
-
-                hrnServerScriptAccept(auth);
-
-                testRequestP(auth, NULL, HTTP_VERB_PUT, "/latest/api/token", .ttl = "15");
-                testResponseP(auth, .http = "1.0", .content = "XtokenX");
-
-                hrnServerScriptClose(auth);
-                hrnServerScriptAccept(auth);
-
-                testRequestP(
-                    auth, NULL, HTTP_VERB_GET, zNewFmt(S3_CREDENTIAL_PATH "/%s", strZ(credRole)), .token = "XtokenX");
-                testResponseP(auth, .http = "1.0", .content = "{\"Code\":\"IAM role is not configured\"}");
-
-                hrnServerScriptClose(auth);
-
-                TEST_ERROR(
-                    storageGetP(storageNewReadP(s3, STRDEF("file.txt"))), FormatError,
-                    "unable to retrieve temporary credentials: IAM role is not configured");
-
-                // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("non-404 error");
 
                 hrnServerScriptAccept(auth);
@@ -992,6 +971,27 @@ testRun(void)
                 TEST_RESULT_STR_Z(driver->accessKey, "x", "check access key");
                 TEST_RESULT_STR_Z(driver->secretAccessKey, "y", "check secret access key");
                 TEST_RESULT_STR_Z(driver->securityToken, "z", "check security token");
+
+                // -----------------------------------------------------------------------------------------------------------------
+                TEST_TITLE("invalid code when renewing temp credentials");
+
+                hrnServerScriptAccept(auth);
+
+                testRequestP(auth, NULL, HTTP_VERB_PUT, "/latest/api/token", .ttl = "15");
+                testResponseP(auth, .http = "1.0", .content = "XtokenX");
+
+                hrnServerScriptClose(auth);
+                hrnServerScriptAccept(auth);
+
+                testRequestP(
+                    auth, NULL, HTTP_VERB_GET, zNewFmt(S3_CREDENTIAL_PATH "/%s", strZ(credRole)), .token = "XtokenX");
+                testResponseP(auth, .http = "1.0", .content = "{\"Code\":\"IAM role is not configured\"}");
+
+                hrnServerScriptClose(auth);
+
+                TEST_ERROR(
+                    storageGetP(storageNewReadP(s3, STRDEF("file.txt"))), FormatError,
+                    "unable to retrieve temporary credentials: IAM role is not configured");
 
                 // -----------------------------------------------------------------------------------------------------------------
                 TEST_TITLE("write file in one part");

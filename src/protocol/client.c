@@ -488,6 +488,8 @@ protocolClientSessionFreeResource(THIS_VOID)
             if (this->stored)
             {
                 pckReadFree(this->packRead);
+                this->stored = false;
+                this->pub.queued = false;
             }
             // Else read and free result
             else
