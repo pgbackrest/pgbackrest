@@ -63,11 +63,12 @@ lstClear(List *const this)
     {
         MEM_CONTEXT_BEGIN(lstMemContext(this))
         {
-            memFree(this->pub.list);
+            memFree(this->listAlloc);
         }
         MEM_CONTEXT_END();
 
         this->pub.list = NULL;
+        this->listAlloc = NULL;
         this->pub.listSize = 0;
         this->listSizeMax = 0;
     }

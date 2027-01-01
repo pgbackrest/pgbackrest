@@ -37,6 +37,8 @@ testRun(void)
         TEST_RESULT_VOID(FUNCTION_LOG_OBJECT_FORMAT(list, lstToLog, logBuf, sizeof(logBuf)), "bufToLog");
         TEST_RESULT_Z(logBuf, "{size: 1}", "check log");
 
+        TEST_RESULT_VOID(lstAdd(list, &ptr), "add item");
+        TEST_RESULT_VOID(lstRemoveIdx(list, 0), "remove first item to move the list pointer");
         TEST_RESULT_VOID(lstClear(list), "clear list");
         TEST_RESULT_VOID(lstClear(list), "clear list again to ensure everything was cleared correctly");
         TEST_RESULT_VOID(FUNCTION_LOG_OBJECT_FORMAT(list, lstToLog, logBuf, sizeof(logBuf)), "bufToLog");
