@@ -296,7 +296,7 @@ jsonReadPush(JsonRead *const this, const JsonType type, const bool key)
 
     if (!lstEmpty(this->stack))
     {
-        JsonWriteStack *const item = lstGetLast(this->stack);
+        JsonReadStack *const item = lstGetLast(this->stack);
 
         // If this is a key check that a key has not been read since the last value
         if (key)
