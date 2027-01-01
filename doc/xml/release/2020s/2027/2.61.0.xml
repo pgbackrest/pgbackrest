@@ -54,6 +54,20 @@
             </release-item>
 
             <release-item>
+                <github-pull-request id="2973"/>
+
+                <release-item-contributor-list>
+                    <release-item-ideator id="xu.ziqiang"/>
+                    <release-item-contributor id="david.steele"/>
+                    <release-item-reviewer id="stefan.fercot"/>
+                </release-item-contributor-list>
+
+                <p>Fix possible crash when a remote file is closed before end of file.</p>
+
+                <p>The next part of a remote file is requested before it is needed. When the response arrived while the command was waiting for another response from the same host and the file was then closed before the end, the command read memory that had already been freed and could crash. The response is now discarded before the file is closed.</p>
+            </release-item>
+
+            <release-item>
                 <github-pull-request id="2963"/>
 
                 <release-item-contributor-list>
