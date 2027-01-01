@@ -626,8 +626,11 @@ storageS3RequestAsync(StorageS3 *const this, const String *const verb, const Str
         {
             // Free old credentials
             strFree(this->accessKey);
+            this->accessKey = NULL;
             strFree(this->secretAccessKey);
+            this->secretAccessKey = NULL;
             strFree(this->securityToken);
+            this->securityToken = NULL;
 
             // Process credential authentication (no HTTP client needed)
             if (this->keyType == storageS3KeyTypeProcess)
