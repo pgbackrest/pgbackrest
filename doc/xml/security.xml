@@ -25,6 +25,15 @@
     </section>
 
     <!-- ======================================================================================================================= -->
+    <section id="repository-credentials">
+        <title>Repository Credentials</title>
+
+        <p>Services and commands that provide temporary credentials for repository storage are trusted. These include cloud metadata services, token services, and the command set with <setting>repo-s3-process-cmd</setting>. Anyone who controls one of these or can intercept plaintext HTTP requests to a metadata service can already read the credentials and access the repository.</p>
+
+        <p>Crashes or errors caused by a response from one of these services or commands are fixed as bugs but are not treated as vulnerabilities.</p>
+    </section>
+
+    <!-- ======================================================================================================================= -->
     <section id="remote-hosts">
         <title>Remote Hosts</title>
 
