@@ -13,6 +13,7 @@ jobs:
   # does not constrain the top level. Validation without -d '#SecurityInsights' passes any YAML.
   insights:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     # CUE releases are at https://github.com/cue-lang/cue/releases.
     env:
@@ -43,6 +44,7 @@ jobs:
   # GitHub API, not the checkout. Failed controls are reported in the job summary and the results artifact and do not fail the job.
   baseline:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     steps:
       - name: Assess

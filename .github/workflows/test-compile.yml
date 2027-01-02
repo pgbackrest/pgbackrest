@@ -18,6 +18,7 @@ jobs:
   # nearly free, and it is what catches code that only compiles when a feature is enabled.
   toolchain:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     strategy:
       # Let all the jobs run to completion even if one fails

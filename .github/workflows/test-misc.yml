@@ -12,6 +12,7 @@ jobs:
   # Run meson builds to check for errors, unused functions, unused parameters, and externed functions
   lint:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code
@@ -69,6 +70,7 @@ jobs:
   # Check that code is correctly formatted
   code-format:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Code

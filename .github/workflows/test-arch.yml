@@ -11,6 +11,7 @@ jobs:
   # Unit tests on aarch64 with valgrind
   aarch64:
     runs-on: ubuntu-22.04-arm
+    timeout-minutes: 30
 
     # Allow pushing base images to the GHCR container cache
     permissions:
@@ -40,6 +41,7 @@ jobs:
   # test on one big-endian architecture to be sure that checksums are correct.
   emulated:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     # Allow pushing base images to the GHCR container cache
     permissions:

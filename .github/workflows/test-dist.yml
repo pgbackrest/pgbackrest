@@ -20,6 +20,7 @@ jobs:
   # a full build environment; the tarball it produces needs none of that.
   dist:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     steps:
       # The release notes are checked against the full git history
@@ -119,6 +120,7 @@ jobs:
   build:
     needs: dist
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     strategy:
       # Let all the jobs run to completion even if one fails

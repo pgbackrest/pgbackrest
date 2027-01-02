@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
 
     # Allow pushing base images to the GHCR container cache
     permissions:

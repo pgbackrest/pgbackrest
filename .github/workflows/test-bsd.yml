@@ -12,6 +12,7 @@ jobs:
   # Selected unit tests and the smoke test on MacOS
   macos:
     runs-on: macos-26
+    timeout-minutes: 30
     env:
       LDFLAGS: -L/opt/homebrew/opt/openssl@3/lib -L/opt/homebrew/opt/libpq/lib -L/opt/homebrew/opt/libxml2/lib
       CPPFLAGS: -I/opt/homebrew/opt/openssl@3/include -I/opt/homebrew/opt/libpq/include -I/opt/homebrew/opt/libxml2/include/libxml2
@@ -87,6 +88,7 @@ jobs:
   # Selected unit tests and the smoke test on FreeBSD
   freebsd:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       # Let all the jobs run to completion even if one fails
       fail-fast: false
