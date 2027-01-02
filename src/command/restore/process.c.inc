@@ -1,9 +1,53 @@
 /***********************************************************************************************************************************
 Generate a list of queues that determine the order of file processing
 ***********************************************************************************************************************************/
-// Comparator to order ManifestFile objects by size then name
+// The list comparator cannot take a manifest argument
 static const Manifest *restoreProcessQueueComparatorManifest = NULL;
 
+// Full-width sort fields for both compact and wide file packs
+typedef struct RestoreFileSort
+{
+    uint64_t sizeOrOffset;                                          // File size if unbundled, otherwise bundle offset
+    uint64_t bundleId;                                              // Zero for unbundled files
+    const String *reference;                                        // Backup label, NULL for current backup or skipped lookup
+    bool empty;                                                     // Zero-length files sort last, even in bundles
+} RestoreFileSort;
+
+// Unpack only files whose sort fields cannot be represented in the header
+FN_INLINE_ALWAYS RestoreFileSort
+restoreFileSort(const ManifestFilePack *const filePack, const bool referenceDiff)
+{
+    RestoreFileSort result;
+
+    if (filePack->reference == manifestFilePackReferenceWide)
+    {
+        const ManifestFile file = manifestFileUnpack(restoreProcessQueueComparatorManifest, filePack);
+
+        result = (RestoreFileSort)
+        {
+            .sizeOrOffset = file.bundleId == 0 ? file.size : file.bundleOffset,
+            .bundleId = file.bundleId,
+            .reference = file.reference,
+            .empty = file.size == 0,
+        };
+    }
+    else
+    {
+        result = (RestoreFileSort)
+        {
+            .sizeOrOffset = filePack->sizeOrOffset,
+            .bundleId = filePack->bundleId,
+            .empty = filePack->bundleId == 0 && filePack->sizeOrOffset == 0,
+        };
+
+        if (referenceDiff && filePack->bundleId != 0 && filePack->reference != 0)
+            result.reference = strLstGet(manifestReferenceList(restoreProcessQueueComparatorManifest), filePack->reference - 1U);
+    }
+
+    return result;
+}
+
+// Restore large files first and read bundled files sequentially
 static int
 restoreProcessQueueComparator(const void *const item1, const void *const item2)
 {
@@ -15,62 +59,44 @@ restoreProcessQueueComparator(const void *const item1, const void *const item2)
     ASSERT(item1 != NULL);
     ASSERT(item2 != NULL);
 
-    // Unpack files
-    const ManifestFile file1 = manifestFileUnpack(restoreProcessQueueComparatorManifest, *(const ManifestFilePack *const *)item1);
-    const ManifestFile file2 = manifestFileUnpack(restoreProcessQueueComparatorManifest, *(const ManifestFilePack *const *)item2);
+    const ManifestFilePack *const pack1 = *(const ManifestFilePack *const *)item1;
+    const ManifestFilePack *const pack2 = *(const ManifestFilePack *const *)item2;
+
+    // Matching compact references need no label lookup. Wide files always get their labels when unpacked.
+    const bool referenceDiff = pack1->reference != pack2->reference;
+    const RestoreFileSort file1 = restoreFileSort(pack1, referenceDiff);
+    const RestoreFileSort file2 = restoreFileSort(pack2, referenceDiff);
 
     // Zero length files should be ordered at the end
-    if (file1.size == 0)
-    {
-        if (file2.size != 0)
-            FUNCTION_TEST_RETURN(INT, 1);
-    }
-    else if (file2.size == 0)
-        FUNCTION_TEST_RETURN(INT, -1);
+    if (file1.empty != file2.empty)
+        FUNCTION_TEST_RETURN(INT, file1.empty ? 1 : -1);
 
     // If the bundle id differs that is enough to determine order
-    if (file1.bundleId < file2.bundleId)
-        FUNCTION_TEST_RETURN(INT, -1);
-    else if (file1.bundleId > file2.bundleId)
-        FUNCTION_TEST_RETURN(INT, 1);
+    if (file1.bundleId != file2.bundleId)
+        FUNCTION_TEST_RETURN(INT, LST_COMPARATOR_CMP(file1.bundleId, file2.bundleId));
 
-    // If the bundle ids are 0
+    // Order unbundled files by descending size, then by name for deterministic ordering
     if (file1.bundleId == 0)
     {
-        // If the size differs then that's enough to determine order
-        if (file1.size < file2.size)
-            FUNCTION_TEST_RETURN(INT, 1);
-        else if (file1.size > file2.size)
-            FUNCTION_TEST_RETURN(INT, -1);
+        if (file1.sizeOrOffset != file2.sizeOrOffset)
+            FUNCTION_TEST_RETURN(INT, LST_COMPARATOR_CMP(file2.sizeOrOffset, file1.sizeOrOffset));
 
-        // If size is the same then use name to generate a deterministic ordering (names must be unique)
-        ASSERT(!strEq(file1.name, file2.name));
-        FUNCTION_TEST_RETURN(INT, strCmp(file2.name, file1.name));
+        ASSERT(!strEq((const String *)pack1, (const String *)pack2));
+        FUNCTION_TEST_RETURN(INT, strCmp((const String *)pack2, (const String *)pack1));
     }
 
-    // If the reference differs that is enough to determine order
-    if (file1.reference == NULL)
+    // Compare backup labels rather than reference indexes since the reference list may not be in label order
+    if (file1.reference != file2.reference)
     {
-        if (file2.reference != NULL)
-            FUNCTION_TEST_RETURN(INT, 1);
-    }
-    else if (file2.reference == NULL)
-        FUNCTION_TEST_RETURN(INT, -1);
-    else
-    {
-        const int backupLabelCmp = strCmp(file2.reference, file1.reference) * -1;
+        if (file1.reference == NULL || file2.reference == NULL)
+            FUNCTION_TEST_RETURN(INT, file1.reference == NULL ? 1 : -1);
 
-        if (backupLabelCmp != 0)
-            FUNCTION_TEST_RETURN(INT, backupLabelCmp);
+        FUNCTION_TEST_RETURN(INT, strCmp(file1.reference, file2.reference));
     }
 
     // Finally order by bundle offset
-    ASSERT(file1.bundleOffset != file2.bundleOffset);
-
-    if (file1.bundleOffset < file2.bundleOffset)
-        FUNCTION_TEST_RETURN(INT, -1);
-
-    FUNCTION_TEST_RETURN(INT, 1);
+    ASSERT(file1.sizeOrOffset != file2.sizeOrOffset);
+    FUNCTION_TEST_RETURN(INT, LST_COMPARATOR_CMP(file1.sizeOrOffset, file2.sizeOrOffset));
 }
 
 static uint64_t
@@ -109,7 +135,7 @@ restoreProcessQueue(const Manifest *const manifest, List **const queueList)
         {
             for (unsigned int targetIdx = 0; targetIdx < strLstSize(targetList); targetIdx++)
             {
-                List *const queue = lstNewP(sizeof(ManifestFile *), .comparator = restoreProcessQueueComparator);
+                List *const queue = lstNewP(sizeof(ManifestFilePack *), .comparator = restoreProcessQueueComparator);
                 lstAdd(*queueList, &queue);
             }
         }

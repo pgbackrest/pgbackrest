@@ -325,7 +325,23 @@ manifestDbTotal(const Manifest *const this)
 /***********************************************************************************************************************************
 File functions and getters/setters
 ***********************************************************************************************************************************/
-typedef struct ManifestFilePack ManifestFilePack;
+typedef enum
+{
+    manifestFilePackBundleIdMax = 0xffffff,
+    manifestFilePackReferenceWide = UINT8_MAX,                      // Sort fields are in the variable-length data
+} ManifestFilePackLimit;
+
+// In a compact pack, restore reads the sort fields directly from the header. A pack is wide if the unbundled size, bundle offset
+// or bundle id does not fit, or the one-based reference index is at least manifestFilePackReferenceWide. Empty bundle members are
+// also wide since restore sorts them last and the offset alone cannot identify them.
+// When reference is manifestFilePackReferenceWide, sizeOrOffset and bundleId are invalid. Unpack the file to get the sort fields.
+typedef struct ManifestFilePack
+{
+    StringPub name;                                                 // Must be first for file name lookups
+    uint32_t sizeOrOffset;                                          // File size if unbundled, otherwise bundle offset
+    uint32_t bundleId : 24;
+    uint32_t reference : 8;                                         // One-based reference index, zero for the current backup
+} ManifestFilePack;
 
 // Unpack file pack returned by manifestFilePackGet()
 FN_EXTERN ManifestFile manifestFileUnpack(const Manifest *manifest, const ManifestFilePack *filePack);

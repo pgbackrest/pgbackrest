@@ -2213,6 +2213,110 @@ testRun(void)
     }
 
     // *****************************************************************************************************************************
+    if (testBegin("restoreProcessQueue()"))
+    {
+        // Truncating this value to either 24 or 32 bits would make it sort as 1
+        const uint64_t wideValue = (uint64_t)UINT32_MAX + 2;
+        Manifest *manifest = NULL;
+
+        OBJ_NEW_BASE_BEGIN(Manifest, .childQty = MEM_CONTEXT_QTY_MAX)
+        {
+            manifest = manifestNewInternal();
+
+            // Put a later backup before an earlier one to catch sorting by index instead of label
+            strLstAddZ(manifest->pub.referenceList, "20191201-000000F_20191202-000000I");
+            strLstAddZ(manifest->pub.referenceList, "20191101-000000F");
+            strLstAddZ(manifest->pub.referenceList, "20191001-000000F");
+
+            HRN_MANIFEST_TARGET_ADD(manifest, .name = MANIFEST_TARGET_PGDATA, .path = "/pg");
+            HRN_MANIFEST_TARGET_ADD(
+                manifest, .name = "pg_tblspc/1", .path = "/ts1", .tablespaceId = 1, .tablespaceName = "ts1",
+                .type = manifestTargetTypeLink);
+
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/empty1");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/empty2");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size8-1", .size = 8);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size8-2", .size = 8, .reference = "20191101-000000F");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size9", .size = 9);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/size4g", .size = wideValue);
+
+            // Reuse bundle id 1 so sorting by offset alone would mix files from different backups
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off0", .size = 1, .bundleId = 1);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off4g", .size = 1, .bundleId = 1, .bundleOffset = wideValue);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-off2", .size = 1, .bundleId = 1, .bundleOffset = 2);
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_data/b1-full-off7", .size = 1, .bundleId = 1, .bundleOffset = 7,
+                .reference = "20191101-000000F");
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_data/b1-full-off3", .size = 1, .bundleId = 1, .bundleOffset = 3,
+                .reference = "20191101-000000F");
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_data/b1-incr-off0", .size = 1, .bundleId = 1,
+                .reference = "20191201-000000F_20191202-000000I");
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_data/b1-oldest", .size = 1, .bundleId = 1, .bundleOffset = wideValue,
+                .reference = "20191001-000000F");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b1-empty", .bundleId = 1, .bundleOffset = 9);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b2-off0", .size = 1, .bundleId = 2);
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_data/b4g-off0", .size = 1, .bundleId = wideValue);
+
+            // Files in the tablespace must sort independently of PGDATA
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_tblspc/1/empty");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_tblspc/1/size3", .size = 3);
+            HRN_MANIFEST_FILE_ADD(
+                manifest, .name = "pg_tblspc/1/b3-full-off9", .size = 1, .bundleId = 3, .bundleOffset = 9,
+                .reference = "20191101-000000F");
+            HRN_MANIFEST_FILE_ADD(manifest, .name = "pg_tblspc/1/b3-off0", .size = 1, .bundleId = 3);
+        }
+        OBJ_NEW_END();
+
+        // -------------------------------------------------------------------------------------------------------------------------
+        TEST_TITLE("order compact and wide files in each restore queue");
+
+        List *queueList = NULL;
+        TEST_RESULT_UINT(restoreProcessQueue(manifest, &queueList), wideValue + 8 + 8 + 9 + 3 + 11, "total size");
+        TEST_RESULT_UINT(lstSize(queueList), 2, "one queue per target");
+        TEST_RESULT_UINT(lstSize(*(List **)lstGet(queueList, 0)), 16, "pg_data queue size");
+
+        StringList *const queueOrder = strLstNew();
+
+        for (unsigned int queueIdx = 0; queueIdx < lstSize(queueList); queueIdx++)
+        {
+            const List *const queue = *(List **)lstGet(queueList, queueIdx);
+
+            for (unsigned int fileIdx = 0; fileIdx < lstSize(queue); fileIdx++)
+            {
+                const ManifestFilePack *const filePack = *(const ManifestFilePack **)lstGet(queue, fileIdx);
+                strLstAdd(queueOrder, manifestFileUnpack(manifest, filePack).name);
+            }
+        }
+
+        TEST_RESULT_STRLST_Z(
+            queueOrder,
+            "pg_data/size4g\n"
+            "pg_data/size9\n"
+            "pg_data/size8-2\n"
+            "pg_data/size8-1\n"
+            "pg_data/b1-oldest\n"
+            "pg_data/b1-full-off3\n"
+            "pg_data/b1-full-off7\n"
+            "pg_data/b1-incr-off0\n"
+            "pg_data/b1-off0\n"
+            "pg_data/b1-off2\n"
+            "pg_data/b1-off4g\n"
+            "pg_data/b2-off0\n"
+            "pg_data/b4g-off0\n"
+            "pg_data/empty2\n"
+            "pg_data/empty1\n"
+            "pg_data/b1-empty\n"
+            "pg_tblspc/1/size3\n"
+            "pg_tblspc/1/b3-full-off9\n"
+            "pg_tblspc/1/b3-off0\n"
+            "pg_tblspc/1/empty\n",
+            "largest first, then bundles in read order, then empty files");
+    }
+
+    // *****************************************************************************************************************************
     if (testBegin("restoreJobResult()"))
     {
         // Set log level to detail
